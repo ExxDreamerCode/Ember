@@ -402,9 +402,13 @@ def validate_run_configuration(cfg, explicit_workers=None, explicit_max_pairs=No
     source = run_cfg.get("opening_source", "file")
     if source not in {"file", "polyglot"}:
         raise ValueError(f"unknown opening_source: {source}")
-    key = "polyglot_book" if source == "polyglot" else "opening_file"
-    if _configured_path(run_cfg.get(key)) is None:
-        raise ValueError(f"run.{key} must name an input file")
+    variant = run_cfg.get("variant", "standard")
+    if variant not in {"standard", "chess960"}:
+        raise ValueError(f"unknown run.variant: {variant!r}")
+    if variant == "standard":
+        key = "polyglot_book" if source == "polyglot" else "opening_file"
+        if _configured_path(run_cfg.get(key)) is None:
+            raise ValueError(f"run.{key} must name an input file")
 
 
 def validate_external_commands(cfg, require_engines=False):
@@ -891,7 +895,7 @@ def detect_workers(cfg, explicit_workers):
     return workers, cores, "auto"
 
 
-def engine_args(engine, default_time_control=None, default_timemargin_ms=None):
+def engine_args(engine, default_time_control=None, default_timemargin_ms=None, variant="standard"):
     args = [
         "-engine",
         f"name={engine['name']}",
@@ -910,6 +914,8 @@ def engine_args(engine, default_time_control=None, default_timemargin_ms=None):
             timemargin = default_timemargin_ms
         if timemargin is not None:
             args.append(f"timemargin={int(timemargin)}")
+    if variant == "chess960":
+        args.append("option.UCI_Chess960=true")
     for key, value in engine.get("options", {}).items():
         if key.lower() == "syzygypath" and value and value.lower() != "<empty>":
             path = Path(value).expanduser()
@@ -975,6 +981,7 @@ def sample_polyglot_openings(cfg, count):
     seed = int(run_cfg.get("seed", 20260714))
     min_plies = int(run_cfg.get("book_min_plies", 8))
     max_plies = int(run_cfg.get("book_max_plies", 20))
+    variant = run_cfg.get("variant", "standard")
     if min_plies > max_plies:
         raise RuntimeError("book_min_plies must be <= book_max_plies")
 
@@ -982,9 +989,10 @@ def sample_polyglot_openings(cfg, count):
     openings = []
     seen = set()
     attempts = max(count * 80, 2000)
+    chess960 = variant == "chess960"
     with chess.polyglot.open_reader(str(book)) as reader:
         for _ in range(attempts):
-            board = chess.Board()
+            board = chess.Board(chess960=chess960)
             target_plies = rng.randint(min_plies, max_plies)
             for _ply in range(target_plies):
                 entries = list(reader.find_all(board))
@@ -1008,36 +1016,71 @@ def sample_polyglot_openings(cfg, count):
     return openings
 
 
+def sample_chess960_openings(cfg, count):
+    try:
+        import chess
+    except ImportError as e:
+        raise RuntimeError("chess960 opening sampling requires python-chess") from e
+
+    run_cfg = cfg["run"]
+    seed = int(run_cfg.get("seed", 20260714))
+    rng = random.Random(seed)
+    openings = []
+    seen = set()
+    attempts = max(count * 80, 2000)
+    for _ in range(attempts):
+        board = chess.Board.from_chess960_pos(rng.randint(0, 959))
+        epd = board.epd()
+        if epd not in seen:
+            seen.add(epd)
+            openings.append(epd)
+            if len(openings) >= count:
+                break
+    if len(openings) < count:
+        raise RuntimeError(f"sampled only {len(openings)} unique chess960 openings, wanted {count}")
+    return openings
+
+
 def prepare_openings(cfg, rd, max_pairs):
     openings_path = rd / "openings" / "sampled.epd"
     identity_path = rd / "openings" / "manifest.json"
+    variant = cfg["run"].get("variant", "standard")
     if openings_path.exists():
         if not identity_path.exists():
             raise RuntimeError(
                 f"existing openings lack an immutable manifest: {openings_path}"
             )
         identity = json.loads(identity_path.read_text(encoding="utf-8"))
+        if identity.get("variant") != variant:
+            raise RuntimeError(
+                f"sampled openings variant mismatch: {identity.get('variant')} vs {variant}; "
+                "use a new run ID"
+            )
         lines = read_opening_lines(openings_path)
         actual = {
             "sha256": sha256_file(openings_path),
             "count": len(lines),
             "max_pairs": max_pairs,
+            "variant": variant,
         }
         if identity != actual:
             raise RuntimeError("sampled openings changed or use different run limits")
         return openings_path, len(lines)
 
-    source = cfg["run"].get("opening_source", "file")
-    if source == "polyglot":
-        lines = sample_polyglot_openings(cfg, max_pairs)
-    elif source == "file":
-        opening_file = Path(cfg["run"]["opening_file"])
-        lines = read_opening_lines(opening_file)
-        rng = random.Random(int(cfg["run"].get("seed", 20260714)))
-        rng.shuffle(lines)
-        lines = lines[:max_pairs]
+    if variant == "chess960":
+        lines = sample_chess960_openings(cfg, max_pairs)
     else:
-        raise RuntimeError(f"unknown opening_source: {source}")
+        source = cfg["run"].get("opening_source", "file")
+        if source == "polyglot":
+            lines = sample_polyglot_openings(cfg, max_pairs)
+        elif source == "file":
+            opening_file = Path(cfg["run"]["opening_file"])
+            lines = read_opening_lines(opening_file)
+            rng = random.Random(int(cfg["run"].get("seed", 20260714)))
+            rng.shuffle(lines)
+            lines = lines[:max_pairs]
+        else:
+            raise RuntimeError(f"unknown opening_source: {source}")
 
     write_text_atomic(openings_path, "\n".join(lines) + "\n")
     write_json(
@@ -1046,6 +1089,7 @@ def prepare_openings(cfg, rd, max_pairs):
             "sha256": sha256_file(openings_path),
             "count": len(lines),
             "max_pairs": max_pairs,
+            "variant": variant,
         },
     )
     return openings_path, len(lines)
@@ -1722,11 +1766,13 @@ def pair_command(cfg, opening, pgn):
     )
     run_cfg = cfg["run"]
     default_timemargin = run_cfg.get("timemargin_ms", 2000)
+    variant = run_cfg.get("variant", "standard")
     args.extend(
         engine_args(
             cfg["engine_a"],
             default_time_control=run_cfg.get("time_control") if per_engine_time else None,
             default_timemargin_ms=default_timemargin if per_engine_time else None,
+            variant=variant,
         )
     )
     args.extend(
@@ -1734,11 +1780,14 @@ def pair_command(cfg, opening, pgn):
             cfg["engine_b"],
             default_time_control=run_cfg.get("time_control") if per_engine_time else None,
             default_timemargin_ms=default_timemargin if per_engine_time else None,
+            variant=variant,
         )
     )
     each_args = engine_limit_args(run_cfg, skip_time=per_engine_time)
     if each_args:
         args.extend(["-each", *each_args])
+    if variant == "chess960":
+        args.extend(["-variant", "fischerandom"])
     args.extend(
         [
             "-openings",
