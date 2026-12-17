@@ -66,6 +66,12 @@ NETWORK_ASSETS = [
         relative_path="networks/V2/1.3.1-now/ember-epoch38.nnue",
         sha256="8793de8d2557bba3586265628a4c29b6c443137a601f147120419512b8c95411",
     ),
+    NetworkAsset(
+        release="v2.2",
+        asset_name="ember-epoch41.nnue",
+        relative_path="networks/V2/1.3.1-now/ember-epoch41.nnue",
+        sha256="9c7d5556c258cb93e982c2c9a191d625941017a4005f0c6a29cc6e477109838a",
+    ),
 ]
 
 
