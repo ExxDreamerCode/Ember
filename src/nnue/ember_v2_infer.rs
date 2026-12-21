@@ -534,26 +534,29 @@ unsafe fn apply_row_ops_x86_v3(
 
     let mut block = 0usize;
     while block < HIDDEN_SIZE {
-        let mut lanes = [_mm256_setzero_si256(); VECTORS];
-        for (slot, lane) in lanes.iter_mut().enumerate() {
-            *lane = _mm256_loadu_si256(accumulator_ptr.add(block + slot * LANES).cast::<__m256i>());
-        }
+        let mut lanes = [
+            _mm256_loadu_si256(accumulator_ptr.add(block).cast::<__m256i>()),
+            _mm256_loadu_si256(accumulator_ptr.add(block + 16).cast::<__m256i>()),
+            _mm256_loadu_si256(accumulator_ptr.add(block + 32).cast::<__m256i>()),
+            _mm256_loadu_si256(accumulator_ptr.add(block + 48).cast::<__m256i>()),
+        ];
 
         for &op in psq_ops {
-            let remove = op & PSQ_REMOVE_BIT != 0;
             let row = psq_rows.add(((op & !PSQ_REMOVE_BIT) as usize) * HIDDEN_SIZE + block);
-            for (slot, lane) in lanes.iter_mut().enumerate() {
-                let value = _mm256_loadu_si256(row.add(slot * LANES).cast::<__m256i>());
-                *lane = if remove {
-                    _mm256_sub_epi16(*lane, value)
-                } else {
-                    _mm256_add_epi16(*lane, value)
-                };
+            if op & PSQ_REMOVE_BIT != 0 {
+                for (slot, lane) in lanes.iter_mut().enumerate() {
+                    let value = _mm256_loadu_si256(row.add(slot * LANES).cast::<__m256i>());
+                    *lane = _mm256_sub_epi16(*lane, value);
+                }
+            } else {
+                for (slot, lane) in lanes.iter_mut().enumerate() {
+                    let value = _mm256_loadu_si256(row.add(slot * LANES).cast::<__m256i>());
+                    *lane = _mm256_add_epi16(*lane, value);
+                }
             }
         }
 
         for &op in threat_ops {
-            let remove = op & THREAT_REMOVE_BIT != 0;
             let row = threat_rows.add(((op & !THREAT_REMOVE_BIT) as usize) * HIDDEN_SIZE + block);
             let low = _mm256_loadu_si256(row.cast::<__m256i>());
             let high = _mm256_loadu_si256(row.add(32).cast::<__m256i>());
@@ -563,12 +566,14 @@ unsafe fn apply_row_ops_x86_v3(
                 _mm256_cvtepi8_epi16(_mm256_castsi256_si128(high)),
                 _mm256_cvtepi8_epi16(_mm256_extracti128_si256(high, 1)),
             ];
-            for (slot, lane) in lanes.iter_mut().enumerate() {
-                *lane = if remove {
-                    _mm256_sub_epi16(*lane, widened[slot])
-                } else {
-                    _mm256_add_epi16(*lane, widened[slot])
-                };
+            if op & THREAT_REMOVE_BIT != 0 {
+                for (slot, lane) in lanes.iter_mut().enumerate() {
+                    *lane = _mm256_sub_epi16(*lane, widened[slot]);
+                }
+            } else {
+                for (slot, lane) in lanes.iter_mut().enumerate() {
+                    *lane = _mm256_add_epi16(*lane, widened[slot]);
+                }
             }
         }
 
