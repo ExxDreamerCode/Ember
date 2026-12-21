@@ -34,7 +34,6 @@ pub(super) struct LazySmpRootContext {
     pub(super) rep_stack_len: usize,
     pub(super) nnue_net: Option<Arc<NNUENet>>,
     pub(super) ember_v2_net: Option<Arc<EmberV2Data>>,
-    pub(super) classic_net: Option<Arc<ClassicHalfKpNet>>,
     pub(super) search_backend: SearchBackendKind,
     pub(super) syzygy: SyzygyTables,
     pub(super) tt_mb: usize,
@@ -49,7 +48,6 @@ impl LazySmpRootContext {
             rep_stack_len: searcher.rep_stack_len,
             nnue_net: searcher.nnue_net.clone(),
             ember_v2_net: searcher.ember_v2_net.clone(),
-            classic_net: searcher.classic_net.clone(),
             search_backend: searcher.search_backend,
             syzygy: searcher.syzygy.clone(),
             tt_mb: searcher.tt_mb,
@@ -91,7 +89,6 @@ impl LazySmpRootContext {
         }
         searcher.nnue_net = self.nnue_net.clone();
         searcher.ember_v2_net = self.ember_v2_net.clone();
-        searcher.classic_net = self.classic_net.clone();
         searcher.init_nnue_stack(st);
     }
 }
@@ -896,7 +893,6 @@ mod tests {
         worker.rep_stack_len = 1;
         worker.nnue_net = None;
         worker.ember_v2_net = None;
-        worker.classic_net = None;
         worker.stopped = Arc::new(AtomicBool::new(true));
         seed(&mut worker, 3_200);
         context.prepare_worker(
@@ -916,7 +912,6 @@ mod tests {
         assert!(Arc::ptr_eq(&worker.shared_tt, &parent.shared_tt));
         assert_eq!(worker.syzygy.is_loaded(), parent.syzygy.is_loaded());
         assert_eq!(worker.nnue_net.is_some(), parent.nnue_net.is_some());
-        assert_eq!(worker.classic_net.is_some(), parent.classic_net.is_some());
         if let Some(net) = parent.ember_v2_net.as_ref() {
             assert!(Arc::ptr_eq(worker.ember_v2_net.as_ref().unwrap(), net));
             assert!(!worker.ember_v2_stack.is_empty());
@@ -927,7 +922,6 @@ mod tests {
         // A later warm dispatch must also remove a previously installed network.
         parent.ember_v2_net = None;
         parent.nnue_net = None;
-        parent.classic_net = None;
         LazySmpRootContext::from_searcher(&parent, false).prepare_worker(
             &mut worker,
             Arc::clone(&parent.shared_tt),
@@ -938,7 +932,6 @@ mod tests {
         assert!(worker.ember_v2_net.is_none());
         assert!(worker.ember_v2_stack.is_empty());
         assert!(worker.nnue_net.is_none());
-        assert!(worker.classic_net.is_none());
     }
 
     fn dispatch(pool: &LazySmpPool, st: BoardState, parent: &Searcher, count: usize) -> bool {

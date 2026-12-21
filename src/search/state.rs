@@ -152,11 +152,9 @@ impl Searcher {
             nnue_stack: Vec::new(),
             threat_stack: Vec::new(),
             ember_v2_stack: Vec::new(),
-            classic_stack: Vec::new(),
             v2_threat_scratch: EmberV2ThreatDiffScratch::new(),
             nnue_net: current_nnue_net(),
             ember_v2_net: current_ember_v2(),
-            classic_net: current_classic_net(),
             search_backend: active_search_backend(),
             syzygy: SyzygyTables::new(),
             move_bufs: Vec::new(),
@@ -172,7 +170,6 @@ impl Searcher {
     pub fn refresh_nnue_net(&mut self) {
         self.nnue_net = current_nnue_net();
         self.ember_v2_net = current_ember_v2();
-        self.classic_net = current_classic_net();
     }
 
     pub fn refresh_search_backend(&mut self) {
@@ -205,7 +202,6 @@ impl Searcher {
         if let Some(net) = self.ember_v2_net.as_deref() {
             self.nnue_stack.clear();
             self.threat_stack.clear();
-            self.classic_stack.clear();
             if self.ember_v2_stack.len() < MAX_PLY + 1 {
                 self.ember_v2_stack
                     .resize(MAX_PLY + 1, EmberV2Accumulator::new());
@@ -214,17 +210,6 @@ impl Searcher {
             return;
         }
         self.ember_v2_stack.clear();
-        if let Some(net) = self.classic_net.as_deref() {
-            self.nnue_stack.clear();
-            self.threat_stack.clear();
-            if self.classic_stack.len() < MAX_PLY + 1 {
-                self.classic_stack
-                    .resize(MAX_PLY + 1, ClassicHalfKpAccumulator::new());
-            }
-            self.classic_stack[0].refresh(net, st);
-            return;
-        }
-        self.classic_stack.clear();
         if let Some(net) = self.nnue_net.as_deref() {
             if self.nnue_stack.len() < MAX_PLY + 1 {
                 self.nnue_stack
@@ -280,14 +265,6 @@ impl Searcher {
                     .resize(ply + 1, EmberV2Accumulator::new());
             }
             self.ember_v2_stack[ply].refresh_with_backend::<B>(net, st);
-            return;
-        }
-        if let Some(net) = self.classic_net.as_deref() {
-            if self.classic_stack.len() <= ply {
-                self.classic_stack
-                    .resize(ply + 1, ClassicHalfKpAccumulator::new());
-            }
-            self.classic_stack[ply].refresh(net, st);
             return;
         }
         let Some(net) = self.nnue_net.as_deref() else {
@@ -395,7 +372,6 @@ impl Searcher {
         dst.import_learning(&self.export_learning());
         dst.nnue_net = self.nnue_net.clone();
         dst.ember_v2_net = self.ember_v2_net.clone();
-        dst.classic_net = self.classic_net.clone();
         dst.search_backend = self.search_backend;
         dst.syzygy = self.syzygy.clone();
         dst.pondering = Arc::clone(&self.pondering);
@@ -1092,38 +1068,6 @@ impl Searcher {
     }
 
     #[inline(always)]
-    pub(super) fn static_eval_classic_halfkp<const CHESS960: bool>(
-        &self,
-        st: &BoardState,
-        ply: usize,
-        net: &ClassicHalfKpNet,
-    ) -> i32 {
-        if CHESS960 && st.mc <= 3 {
-            return self.static_eval_classic::<CHESS960>(st);
-        }
-        let base = if let Some(accumulator) = self.classic_stack.get(ply) {
-            net.evaluate_stm_acc(accumulator, st)
-        } else {
-            net.evaluate_stm(st)
-        };
-        self.apply_corr(
-            st,
-            with_endgame_mopup(self.endgame_mopup_enabled(), st, base),
-        )
-    }
-
-    pub(super) fn corrected_eval_classic_halfkp<const CHESS960: bool>(
-        &self,
-        st: &BoardState,
-        net: &ClassicHalfKpNet,
-    ) -> i32 {
-        if CHESS960 && st.mc <= 3 {
-            return self.corrected_eval_classic::<CHESS960>(st);
-        }
-        let base = with_endgame_mopup(self.endgame_mopup_enabled(), st, net.evaluate_stm(st));
-        self.apply_corr(st, base)
-    }
-
     pub(super) fn corrected_eval_ember_v2<const CHESS960: bool, B: EmberV2Backend>(
         &self,
         st: &BoardState,
@@ -1163,13 +1107,6 @@ impl Searcher {
     }
 
     fn corrected_eval_with_backend<B: EmberV2Backend + Default>(&self, st: &BoardState) -> i32 {
-        if let Some(net) = self.classic_net.as_deref() {
-            return if st.chess960 {
-                ClassicHalfKpEval { net }.corrected_eval::<true>(self, st)
-            } else {
-                ClassicHalfKpEval { net }.corrected_eval::<false>(self, st)
-            };
-        }
         if let Some(net) = self.ember_v2_net.as_deref() {
             return if st.chess960 {
                 EmberV2Eval {
@@ -1541,20 +1478,6 @@ impl Searcher {
             scratch,
         );
         perf_region_end!(accupd_cycles, accupd_calls, self, __perf_t0_accupd);
-    }
-
-    pub(super) fn push_classic_acc(
-        &mut self,
-        net: &ClassicHalfKpNet,
-        before: &BoardState,
-        after: &BoardState,
-        ply: usize,
-    ) {
-        if ply + 1 >= self.classic_stack.len() {
-            return;
-        }
-        let (parents, children) = self.classic_stack.split_at_mut(ply + 1);
-        children[0].update_from_parent(&parents[ply], net, before, after);
     }
 
     #[inline(always)]

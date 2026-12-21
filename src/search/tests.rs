@@ -16,29 +16,6 @@ fn legal_move(st: &BoardState, uci: &str) -> Move {
         .unwrap_or_else(|| panic!("expected legal move {uci}"))
 }
 
-#[test]
-fn classic_halfkp_net_is_selected_over_classic_eval() {
-    // Private evaluator-selection contract: directly distinguish the HalfKP path from classic evaluation.
-    let bytes = crate::nnue::synthetic_test_net_bytes(320);
-    let net = crate::nnue::ClassicHalfKpNet::parse(&bytes)
-        .expect("synthetic legacy HalfKP net should parse");
-    let st = state_from_fen("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1");
-    let stopped = Arc::new(AtomicBool::new(false));
-    let shared_tt = Arc::new(SharedTT::new(1));
-    let mut searcher = Searcher::new(shared_tt, stopped);
-    searcher.nnue_net = None;
-    searcher.ember_v2_net = None;
-    searcher.classic_net = Some(Arc::new(net.clone()));
-    searcher.init_nnue_stack(&st);
-
-    assert_eq!(
-        searcher.static_eval_classic_halfkp::<false>(&st, 0, &net),
-        20
-    );
-    assert_eq!(searcher.corrected_eval(&st), 20);
-    assert_ne!(searcher.corrected_eval_classic::<false>(&st), 20);
-}
-
 fn qualifying_singular_evidence(mv: Move) -> SingularEvidence {
     SingularEvidence {
         enabled: true,
@@ -183,7 +160,6 @@ fn classic_qsearch_searcher() -> Searcher {
     let mut searcher = Searcher::new(Arc::new(SharedTT::new(1)), Arc::new(AtomicBool::new(false)));
     searcher.nnue_net = None;
     searcher.ember_v2_net = None;
-    searcher.classic_net = None;
     #[cfg(feature = "search-debug")]
     {
         searcher.debug.disable_qsearch_check_cap = false;
@@ -1509,7 +1485,6 @@ fn singular_ladder_limits_verification_work() {
         let mut searcher = Searcher::new(Arc::clone(&tt), Arc::new(AtomicBool::new(false)));
         searcher.nnue_net = None;
         searcher.ember_v2_net = None;
-        searcher.classic_net = None;
         searcher.debug.enable_singular_extensions = true;
         tt.store_with_pv(st.hash, 23, score_to_tt(300, 1), TT_EXACT, Some(mv), true);
         tt.store(child.hash, 64, score_to_tt(-400, 2), TT_EXACT, None);
@@ -1554,7 +1529,6 @@ fn singular_ladder_respects_alternatives_and_path_budget() {
         let mut searcher = Searcher::new(Arc::clone(&tt), Arc::new(AtomicBool::new(false)));
         searcher.nnue_net = None;
         searcher.ember_v2_net = None;
-        searcher.classic_net = None;
         searcher.debug.enable_singular_extensions = true;
         searcher.singular_extensions_used[1] = used;
         tt.store_with_pv(
@@ -1636,7 +1610,6 @@ fn singular_ladder_restores_state_after_interrupted_probe() {
         let mut searcher = Searcher::new(Arc::clone(&tt), Arc::new(AtomicBool::new(false)));
         searcher.nnue_net = None;
         searcher.ember_v2_net = None;
-        searcher.classic_net = None;
         searcher.debug.enable_singular_extensions = true;
         searcher.set_node_limit(Some(limit));
         if expected_max_ply == 2 {
@@ -2431,7 +2404,6 @@ fn profiling_separates_scoring_see_from_quiescence_see() {
     let mut searcher = Searcher::new(Arc::new(SharedTT::new(1)), Arc::new(AtomicBool::new(false)));
     searcher.nnue_net = None;
     searcher.ember_v2_net = None;
-    searcher.classic_net = None;
     let mut nodes = 0;
     searcher.qsearch(&mut st, -INF, INF, QS_DEPTH, &mut nodes, 0);
     assert_eq!(searcher.perf.see_calls.load(Ordering::Relaxed), 1);
@@ -2730,7 +2702,6 @@ fn perf_counter_report() {
 fn correction_history_searcher(v2: bool) -> Searcher {
     let mut searcher = Searcher::new(Arc::new(SharedTT::new(1)), Arc::new(AtomicBool::new(false)));
     searcher.nnue_net = None;
-    searcher.classic_net = None;
     searcher.ember_v2_net = if v2 {
         crate::evaluate::init_embedded_nnue().expect("embedded NNUE should load");
         Some(crate::evaluate::current_ember_v2().expect("embedded V2 network"))
@@ -3830,7 +3801,6 @@ fn negamax_updates_continuation_history_on_beta_cutoff() {
     let mut searcher = Searcher::new(Arc::new(SharedTT::new(1)), Arc::new(AtomicBool::new(false)));
     searcher.nnue_net = None;
     searcher.ember_v2_net = None;
-    searcher.classic_net = None;
     searcher.prepare_for_search();
     let mut nodes = 0;
     searcher.negamax(&mut st.clone(), 4, 0, -INF, INF, true, &mut nodes);

@@ -215,9 +215,6 @@ the following NNUE architectures:
   to a dense basis plus a correction map, so it is not an independent architecture, just
   a storage layout of the native network. External `ECN1` files load through the `NNUE`
   option; the binary itself now embeds an Ember V2 network.
-- **Classic `HalfKP(Friend)`** — Stockfish's classic network format with the
-  `HalfKP(Friend)` feature and `AffineTransform` + `ClippedReLU` layers. Shown as
-  `Loaded legacy HalfKP net <path>`.
 
 ### Archived networks
 

@@ -1,13 +1,12 @@
 use ember_chess::Engine;
 
-// This integration executable installs only the embedded network or classic
-// evaluation. Restore its prior shared selection even when an assertion fails.
+// This integration executable installs only the embedded network. Restore its
+// prior shared selection even when an assertion fails.
 struct RestoreNetwork(bool);
 
 impl RestoreNetwork {
     fn capture() -> Self {
         assert!(ember_chess::evaluate::current_nnue_net().is_none());
-        assert!(ember_chess::evaluate::current_classic_net().is_none());
         Self(ember_chess::evaluate::current_ember_v2().is_some())
     }
 }

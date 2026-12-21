@@ -2,8 +2,7 @@ use super::Searcher;
 use super::{perf_region_end, perf_region_start};
 use crate::board::{BoardState, MAX_PLY};
 use crate::nnue::{
-    ClassicHalfKpNet, EmberV2Backend, EmberV2Data, NNUEAccumulator, NNUENet, NNUEThreatAccumulator,
-    NnueBackend,
+    EmberV2Backend, EmberV2Data, NNUEAccumulator, NNUENet, NNUEThreatAccumulator, NnueBackend,
 };
 
 #[derive(Clone, Copy)]
@@ -25,11 +24,6 @@ pub(super) struct ThreatNnueEval<'a, B: NnueBackend> {
 pub(super) struct EmberV2Eval<'a, B: EmberV2Backend> {
     pub(super) net: &'a EmberV2Data,
     pub(super) _backend: B,
-}
-
-#[derive(Clone, Copy)]
-pub(super) struct ClassicHalfKpEval<'a> {
-    pub(super) net: &'a ClassicHalfKpNet,
 }
 
 pub(super) trait SearchEval: Copy {
@@ -155,57 +149,6 @@ impl<B: EmberV2Backend> SearchEval for EmberV2Eval<'_, B> {
             searcher,
             __perf_t0_nullcopy
         );
-    }
-}
-
-impl SearchEval for ClassicHalfKpEval<'_> {
-    #[inline(always)]
-    fn static_eval<const CHESS960: bool>(
-        self,
-        searcher: &Searcher,
-        st: &BoardState,
-        ply: usize,
-    ) -> i32 {
-        searcher.static_eval_classic_halfkp::<CHESS960>(st, ply, self.net)
-    }
-
-    #[inline(always)]
-    fn corrected_eval<const CHESS960: bool>(self, searcher: &Searcher, st: &BoardState) -> i32 {
-        searcher.corrected_eval_classic_halfkp::<CHESS960>(st, self.net)
-    }
-
-    #[allow(clippy::too_many_arguments)]
-    #[inline(always)]
-    fn push_acc(
-        self,
-        searcher: &mut Searcher,
-        st_before: &BoardState,
-        st_after: &BoardState,
-        _sr: usize,
-        _sc: usize,
-        _er: usize,
-        _ec: usize,
-        _promotion: u8,
-        ply: usize,
-    ) {
-        searcher.push_classic_acc(self.net, st_before, st_after, ply);
-    }
-
-    #[inline(always)]
-    fn ensure_child_stack(self, searcher: &mut Searcher, ply: usize) {
-        if ply + 1 >= searcher.classic_stack.len() && ply + 1 < MAX_PLY + 1 {
-            searcher
-                .classic_stack
-                .resize(ply + 2, crate::nnue::ClassicHalfKpAccumulator::new());
-        }
-    }
-
-    #[inline(always)]
-    fn copy_null_acc(self, searcher: &mut Searcher, ply: usize) {
-        if ply + 1 < searcher.classic_stack.len() {
-            let (parents, children) = searcher.classic_stack.split_at_mut(ply + 1);
-            children[0].clone_from(&parents[ply]);
-        }
     }
 }
 

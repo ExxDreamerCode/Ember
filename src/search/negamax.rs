@@ -2043,32 +2043,6 @@ impl Searcher {
                 )
             };
         }
-        let classic_net = self.classic_net.clone();
-        if let Some(net) = classic_net.as_deref() {
-            return if st.chess960 {
-                self.negamax_mode_scalar::<true, NODE_LIMITED, LDSE, _>(
-                    st,
-                    depth,
-                    ply,
-                    alpha,
-                    beta,
-                    can_null,
-                    cnt,
-                    ClassicHalfKpEval { net },
-                )
-            } else {
-                self.negamax_mode_scalar::<false, NODE_LIMITED, LDSE, _>(
-                    st,
-                    depth,
-                    ply,
-                    alpha,
-                    beta,
-                    can_null,
-                    cnt,
-                    ClassicHalfKpEval { net },
-                )
-            };
-        }
         let nnue_net = self.nnue_net.clone();
         match (st.chess960, nnue_net.as_deref()) {
             (true, Some(net)) => {
@@ -2196,32 +2170,6 @@ impl Searcher {
                         net,
                         _backend: Simd128NnueBackend,
                     },
-                )
-            };
-        }
-        let classic_net = self.classic_net.clone();
-        if let Some(net) = classic_net.as_deref() {
-            return if st.chess960 {
-                self.negamax_mode_simd128::<true, NODE_LIMITED, LDSE, _>(
-                    st,
-                    depth,
-                    ply,
-                    alpha,
-                    beta,
-                    can_null,
-                    cnt,
-                    ClassicHalfKpEval { net },
-                )
-            } else {
-                self.negamax_mode_simd128::<false, NODE_LIMITED, LDSE, _>(
-                    st,
-                    depth,
-                    ply,
-                    alpha,
-                    beta,
-                    can_null,
-                    cnt,
-                    ClassicHalfKpEval { net },
                 )
             };
         }
@@ -2355,32 +2303,6 @@ impl Searcher {
                 )
             };
         }
-        let classic_net = self.classic_net.clone();
-        if let Some(net) = classic_net.as_deref() {
-            return if st.chess960 {
-                self.negamax_mode_simd256::<true, NODE_LIMITED, LDSE, _>(
-                    st,
-                    depth,
-                    ply,
-                    alpha,
-                    beta,
-                    can_null,
-                    cnt,
-                    ClassicHalfKpEval { net },
-                )
-            } else {
-                self.negamax_mode_simd256::<false, NODE_LIMITED, LDSE, _>(
-                    st,
-                    depth,
-                    ply,
-                    alpha,
-                    beta,
-                    can_null,
-                    cnt,
-                    ClassicHalfKpEval { net },
-                )
-            };
-        }
         let nnue_net = self.nnue_net.clone();
         match (st.chess960, nnue_net.as_deref()) {
             (true, Some(net)) => {
@@ -2511,32 +2433,6 @@ impl Searcher {
                 )
             };
         }
-        let classic_net = self.classic_net.clone();
-        if let Some(net) = classic_net.as_deref() {
-            return if st.chess960 {
-                self.negamax_mode_simd512::<true, NODE_LIMITED, LDSE, _>(
-                    st,
-                    depth,
-                    ply,
-                    alpha,
-                    beta,
-                    can_null,
-                    cnt,
-                    ClassicHalfKpEval { net },
-                )
-            } else {
-                self.negamax_mode_simd512::<false, NODE_LIMITED, LDSE, _>(
-                    st,
-                    depth,
-                    ply,
-                    alpha,
-                    beta,
-                    can_null,
-                    cnt,
-                    ClassicHalfKpEval { net },
-                )
-            };
-        }
         let nnue_net = self.nnue_net.clone();
         match (st.chess960, nnue_net.as_deref()) {
             (true, Some(net)) => {
@@ -2639,7 +2535,6 @@ impl Searcher {
     ) -> i32 {
         let ember_v2_net = self.ember_v2_net.clone();
         let nnue_net = self.nnue_net.clone();
-        let classic_net = self.classic_net.clone();
         unsafe {
             if let Some(net) = ember_v2_net.as_deref() {
                 return if st.chess960 {
@@ -2669,31 +2564,6 @@ impl Searcher {
                             net,
                             _backend: SimdNnueBackend,
                         },
-                    )
-                };
-            }
-            if let Some(net) = classic_net.as_deref() {
-                return if st.chess960 {
-                    self.negamax_mode_x86_v3::<true, NODE_LIMITED, LDSE, _>(
-                        st,
-                        depth,
-                        ply,
-                        alpha,
-                        beta,
-                        can_null,
-                        cnt,
-                        ClassicHalfKpEval { net },
-                    )
-                } else {
-                    self.negamax_mode_x86_v3::<false, NODE_LIMITED, LDSE, _>(
-                        st,
-                        depth,
-                        ply,
-                        alpha,
-                        beta,
-                        can_null,
-                        cnt,
-                        ClassicHalfKpEval { net },
                     )
                 };
             }
@@ -2801,7 +2671,6 @@ impl Searcher {
     ) -> i32 {
         let ember_v2_net = self.ember_v2_net.clone();
         let nnue_net = self.nnue_net.clone();
-        let classic_net = self.classic_net.clone();
         unsafe {
             if let Some(net) = ember_v2_net.as_deref() {
                 return if st.chess960 {
@@ -2831,31 +2700,6 @@ impl Searcher {
                             net,
                             _backend: Avx512NnueBackend,
                         },
-                    )
-                };
-            }
-            if let Some(net) = classic_net.as_deref() {
-                return if st.chess960 {
-                    self.negamax_mode_x86_avx512::<true, NODE_LIMITED, LDSE, _>(
-                        st,
-                        depth,
-                        ply,
-                        alpha,
-                        beta,
-                        can_null,
-                        cnt,
-                        ClassicHalfKpEval { net },
-                    )
-                } else {
-                    self.negamax_mode_x86_avx512::<false, NODE_LIMITED, LDSE, _>(
-                        st,
-                        depth,
-                        ply,
-                        alpha,
-                        beta,
-                        can_null,
-                        cnt,
-                        ClassicHalfKpEval { net },
                     )
                 };
             }

@@ -55,7 +55,6 @@ fn searcher() -> Box<Searcher> {
     ));
     s.nnue_net = None;
     s.ember_v2_net = None;
-    s.classic_net = None;
     s.eval_history.fill(-12345);
     s
 }
