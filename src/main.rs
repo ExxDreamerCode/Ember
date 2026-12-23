@@ -177,6 +177,379 @@ fn maybe_load_nnue(path: &str) -> bool {
     }
 }
 
+fn handle_ucinewgame(
+    engine: &mut Engine,
+    search_task: &mut Option<SearchTask>,
+    time_manager: &mut TimeManager,
+    ponder_enabled: bool,
+) {
+    cancel_search(engine, search_task, false, ponder_enabled);
+    reset_engine(engine);
+    time_manager.reset_for_new_game();
+}
+
+fn handle_setoption(
+    engine: &mut Engine,
+    name: &str,
+    val: &str,
+    time_manager: &mut TimeManager,
+    ponder_enabled: &mut bool,
+) {
+    match name {
+        "book" => {
+            if val.is_empty() {
+                engine.book = None;
+                eprintln!("info string Book disabled");
+            } else if val.to_lowercase() == "<embedded>" || val.to_lowercase() == "<default>" {
+                match OpeningBook::load_from_bytes(book::BOOK_DATA, "<embedded>") {
+                    Ok(book) => {
+                        engine.book = Some(book);
+                        eprintln!("info string Book switched to embedded");
+                    }
+                    Err(e) => {
+                        eprintln!("info string Failed to load embedded book: {}", e)
+                    }
+                }
+            } else {
+                let path = std::path::Path::new(&val);
+                if !try_load_book(engine, path) {
+                    if let Ok(exe_path) = std::env::current_exe() {
+                        if let Some(exe_dir) = exe_path.parent() {
+                            try_load_book(engine, &exe_dir.join(val));
+                        }
+                    }
+                }
+            }
+        }
+        "nnue" => {
+            if val.is_empty() {
+                match evaluate::reset_nnue() {
+                    Ok(()) => {
+                        eprintln!("info string NNUE disabled (eval will fall back to classic)")
+                    }
+                    Err(e) => eprintln!("info string Failed to disable NNUE: {}", e),
+                }
+            } else if val.to_lowercase() == "<embedded>" || val.to_lowercase() == "<default>" {
+                match evaluate::init_embedded_nnue() {
+                    Ok(()) => {}
+                    Err(e) => {
+                        eprintln!("info string Failed to load embedded NNUE: {}", e)
+                    }
+                }
+            } else {
+                maybe_load_nnue(val);
+            }
+        }
+        "nnuebackend" | "nnue backend" | "searchbackend" | "search backend" => {
+            set_nnue_backend(val);
+        }
+        "syzygypath" => {
+            if val.is_empty() || val.to_lowercase() == "<empty>" {
+                engine
+                    .searcher
+                    .syzygy
+                    .load("<empty>")
+                    .expect("disabling Syzygy cannot fail");
+                eprintln!("info string Syzygy tables disabled");
+            } else {
+                match engine.searcher.syzygy.load(val) {
+                    Ok(()) => eprintln!("info string Syzygy tables loaded: {}", val),
+                    Err(e) => {
+                        eprintln!("info string Failed to load Syzygy tables: {}", e)
+                    }
+                }
+            }
+        }
+        "uci_chess960" => {
+            let enable = val == "true";
+            set_chess960_mode(engine, enable);
+            if enable {
+                eprintln!("info string Chess960 mode enabled");
+            } else {
+                eprintln!("info string Chess960 mode disabled");
+            }
+        }
+        "tune" => {
+            if val.is_empty() {
+                tune::reset();
+                eprintln!("info string Tune overrides cleared");
+            } else {
+                let parsed = parse_tune_value(val);
+                match parsed {
+                    Ok(overrides) => {
+                        for (param, value) in overrides {
+                            tune::set(param, value);
+                            eprintln!("info string Tune {} = {}", param.name(), value);
+                        }
+                    }
+                    Err(message) => {
+                        eprintln!("info string Ignoring invalid Tune value: {}", message)
+                    }
+                }
+            }
+        }
+        "move overhead" | "moveoverhead" => {
+            let parsed = val.parse::<f64>();
+            if !parsed.is_ok_and(|value| time_manager.set_move_overhead_ms(value)) {
+                eprintln!("info string Ignoring out-of-range Move Overhead: {}", val);
+            }
+        }
+        "ponder" => match parse_check_value(val) {
+            Some(enable) => *ponder_enabled = enable,
+            None => eprintln!("info string Ignoring invalid Ponder value: {}", val),
+        },
+        _ => {
+            parse_setoption(engine, name, val);
+        }
+    }
+}
+
+fn print_tune_overrides() {
+    let overrides = tune::active_overrides();
+    if overrides.is_empty() {
+        println!("info string tune: no active overrides");
+    } else {
+        for (param, value) in overrides {
+            println!("info string tune {} = {}", param.name(), value);
+        }
+    }
+}
+
+fn print_eval(engine: &Engine) {
+    let score = evaluate::evaluate_nnue(&engine.st);
+    let classic = ember_chess::evaluate::evaluate(&engine.st);
+    let stm_sign = if engine.st.w { 1 } else { -1 };
+    println!(
+        "info string NNUE eval: {} cp (from white), {} cp (from stm)",
+        score,
+        score * stm_sign
+    );
+    println!(
+        "info string Classic eval: {} cp (from white), {} cp (from stm)",
+        classic,
+        classic * stm_sign
+    );
+}
+
+fn handle_position(
+    engine: &mut Engine,
+    search_task: &mut Option<SearchTask>,
+    parts: &[&str],
+    ponder_enabled: bool,
+) {
+    cancel_search(engine, search_task, false, ponder_enabled);
+    parse_position(engine, parts);
+}
+
+#[allow(clippy::too_many_arguments)]
+fn handle_go(
+    engine: &mut Engine,
+    search_task: &mut Option<SearchTask>,
+    next_search_id: &mut u64,
+    time_manager: &mut TimeManager,
+    event_tx: &mpsc::Sender<UciEvent>,
+    parts: &[&str],
+    ponder_enabled: bool,
+) {
+    if search_task.is_some() {
+        return;
+    }
+
+    let limits = parse_go_params(parts, engine, time_manager);
+    let search_start = Instant::now();
+    if !limits.ponder
+        && limits.clock_managed
+        && limits.hard_seconds <= SHORT_SYNC_SEARCH_LIMIT_SECONDS
+    {
+        let result = engine.find_best_move_with_time_limits_started_at(
+            limits.soft_seconds,
+            limits.hard_seconds,
+            limits.depth,
+            limits.node_limit,
+            search_start,
+        );
+        print_bestmove(engine, &result.0, ponder_enabled);
+        return;
+    }
+    let search_id = *next_search_id;
+    *next_search_id = next_search_id.wrapping_add(1);
+
+    let st = engine.st;
+    let shared_tt = Arc::clone(&engine.shared_tt);
+    let search_pool = Arc::clone(&engine.search_pool);
+    let deadline_watchdog = Arc::clone(&engine.deadline_watchdog);
+    let task_deadline_watchdog = Arc::clone(&deadline_watchdog);
+    let stopped = Arc::new(AtomicBool::new(false));
+    let pondering = Arc::new(AtomicBool::new(limits.ponder));
+    let num_threads = engine.num_threads;
+    let multi_pv = engine.multi_pv;
+    let own_book = engine.own_book;
+    let book = if limits.ponder || !engine.own_book {
+        None
+    } else {
+        engine.book.clone()
+    };
+    let book_config = EngineBookConfig::new(
+        book,
+        engine.book_min_move_weight,
+        engine.book_min_move_weight_permille,
+    )
+    .with_random_book_move(engine.random_book_move);
+
+    let mut search_searcher =
+        ember_chess::search::Searcher::new(Arc::clone(&shared_tt), Arc::clone(&stopped));
+    engine.searcher.copy_root_context_to(&mut search_searcher);
+    search_searcher.pondering = Arc::clone(&pondering);
+    search_searcher.tt_mb = engine.searcher.tt_mb;
+    #[cfg(feature = "decision-trace")]
+    let trace_path = engine.trace.path().map(|p| p.display().to_string());
+
+    let stopped_for_search = Arc::clone(&stopped);
+    let search_finished_tx = event_tx.clone();
+    let (tx, rx) = mpsc::channel();
+
+    let handle = thread::Builder::new()
+        .name("search".into())
+        .stack_size(SEARCH_THREAD_STACK_SIZE)
+        .spawn(move || {
+            let mut search_engine = Engine::new_with(
+                st,
+                search_searcher,
+                shared_tt,
+                search_pool,
+                deadline_watchdog,
+                num_threads,
+                stopped_for_search,
+                book_config,
+            );
+            search_engine.own_book = own_book;
+            search_engine.multi_pv = multi_pv;
+            #[cfg(feature = "decision-trace")]
+            if let Some(tp) = trace_path {
+                search_engine.set_trace_file(&tp);
+            }
+            let result = if limits.clock_managed {
+                search_engine.find_best_move_with_time_limits_prepared_started_at(
+                    limits.soft_seconds,
+                    limits.hard_seconds,
+                    limits.depth,
+                    limits.node_limit,
+                    search_start,
+                )
+            } else {
+                search_engine.find_best_move_prepared_untimed(limits.depth, limits.node_limit)
+            };
+            let learning = search_engine.searcher.export_learning();
+            tx.send(SearchCompletion { result, learning }).ok();
+            search_finished_tx
+                .send(UciEvent::SearchFinished(search_id))
+                .ok();
+        })
+        .expect("failed to spawn search thread");
+
+    *search_task = Some(SearchTask {
+        id: search_id,
+        handle: Some(handle),
+        stopped,
+        pondering,
+        deadline_watchdog: task_deadline_watchdog,
+        hard_deadline: (limits.clock_managed && limits.ponder).then(|| {
+            search_start
+                .checked_add(Duration::from_secs_f64(limits.hard_seconds.max(0.0)))
+                .unwrap_or(search_start)
+        }),
+        deadline_registration: None,
+        rx,
+        completion: None,
+    });
+}
+
+fn handle_ponderhit(
+    engine: &mut Engine,
+    search_task: &mut Option<SearchTask>,
+    ponder_enabled: bool,
+) {
+    let should_emit = if let Some(task) = search_task.as_mut() {
+        task.pondering.store(false, Ordering::SeqCst);
+        if task.has_finished() {
+            task.collect_completion();
+            true
+        } else {
+            if let Some(deadline) = task.hard_deadline.take() {
+                match task
+                    .deadline_watchdog
+                    .arm(deadline, Arc::clone(&task.stopped))
+                {
+                    Ok(registration) => task.deadline_registration = Some(registration),
+                    Err(error) => eprintln!(
+                        "info string deadline watchdog arm failed after ponderhit: {error}"
+                    ),
+                }
+            }
+            false
+        }
+    } else {
+        false
+    };
+    if should_emit {
+        let mut task = search_task.take().unwrap();
+        apply_search_completion(engine, &mut task, true, ponder_enabled);
+    }
+}
+
+fn handle_bench(
+    engine: &mut Engine,
+    search_task: &mut Option<SearchTask>,
+    parts: &[&str],
+    ponder_enabled: bool,
+) {
+    cancel_search(engine, search_task, false, ponder_enabled);
+    let (depth, count) = parse_bench_params(parts);
+    run_bench(engine, depth, count);
+}
+
+fn print_uci_options() {
+    println!("{UCI_ID_NAME}");
+    println!("id author ExxDreamerCode");
+    println!(
+        "option name Hash type spin default 256 min {} max {}",
+        MIN_HASH_MB, MAX_HASH_MB
+    );
+    println!(
+        "option name Threads type spin default 1 min {} max {}",
+        MIN_THREADS, MAX_THREADS
+    );
+    println!(
+        "option name MultiPV type spin default 1 min 1 max {}",
+        MAX_MULTI_PV
+    );
+    println!("option name Move Overhead type spin default 7 min 0 max 5000");
+    println!("option name Ponder type check default false");
+    println!("option name OwnBook type check default false");
+    println!("option name Book type string default <embedded>");
+    println!("option name RandomBookMove type check default false");
+    println!(
+        "option name BookMinMoveWeight type spin default {} min 1 max 65535",
+        DEFAULT_BOOK_MIN_MOVE_WEIGHT
+    );
+    println!(
+        "option name BookMinMoveWeightPermille type spin default {} min 0 max 1000",
+        DEFAULT_BOOK_MIN_MOVE_WEIGHT_PERMILLE
+    );
+    println!("option name NNUE type string default <embedded>");
+    print!("option name NNUEBackend type combo default auto var auto");
+    for backend in compiled_search_backends() {
+        print!(" var {}", backend.name());
+    }
+    println!();
+    println!("option name SyzygyPath type string default <empty>");
+    println!("option name UCI_Chess960 type check default false");
+    println!("option name Tune type string default <empty>");
+    #[cfg(feature = "decision-trace")]
+    println!("option name TraceFile type string default <empty>");
+    println!("uciok");
+}
+
 fn main() {
     let main_thread = std::thread::Builder::new()
         .name("main".into())
@@ -269,354 +642,57 @@ fn run_uci_loop() {
 
         match parts[0] {
             "uci" => {
-                println!("{UCI_ID_NAME}");
-                println!("id author ExxDreamerCode");
-                println!(
-                    "option name Hash type spin default 256 min {} max {}",
-                    MIN_HASH_MB, MAX_HASH_MB
-                );
-                println!(
-                    "option name Threads type spin default 1 min {} max {}",
-                    MIN_THREADS, MAX_THREADS
-                );
-                println!(
-                    "option name MultiPV type spin default 1 min 1 max {}",
-                    MAX_MULTI_PV
-                );
-                println!("option name Move Overhead type spin default 7 min 0 max 5000");
-                println!("option name Ponder type check default false");
-                println!("option name OwnBook type check default false");
-                println!("option name Book type string default <embedded>");
-                println!("option name RandomBookMove type check default false");
-                println!(
-                    "option name BookMinMoveWeight type spin default {} min 1 max 65535",
-                    DEFAULT_BOOK_MIN_MOVE_WEIGHT
-                );
-                println!(
-                    "option name BookMinMoveWeightPermille type spin default {} min 0 max 1000",
-                    DEFAULT_BOOK_MIN_MOVE_WEIGHT_PERMILLE
-                );
-                println!("option name NNUE type string default <embedded>");
-                print!("option name NNUEBackend type combo default auto var auto");
-                for backend in compiled_search_backends() {
-                    print!(" var {}", backend.name());
-                }
-                println!();
-                println!("option name SyzygyPath type string default <empty>");
-                println!("option name UCI_Chess960 type check default false");
-                println!("option name Tune type string default <empty>");
-                #[cfg(feature = "decision-trace")]
-                println!("option name TraceFile type string default <empty>");
-                println!("uciok");
+                print_uci_options();
             }
             "isready" => {
                 engine.ensure_hash_ready();
                 println!("readyok");
             }
             "ucinewgame" => {
-                cancel_search(&mut engine, &mut search_task, false, ponder_enabled);
-                reset_engine(&mut engine);
-                time_manager.reset_for_new_game();
+                handle_ucinewgame(
+                    &mut engine,
+                    &mut search_task,
+                    &mut time_manager,
+                    ponder_enabled,
+                );
             }
             "setoption" if parts.len() >= 3 && parts[1].to_lowercase() == "name" => {
                 let Some((name, val)) = parse_option_name_value(&parts) else {
                     continue;
                 };
-
-                match name.as_str() {
-                    "book" => {
-                        if val.is_empty() {
-                            engine.book = None;
-                            eprintln!("info string Book disabled");
-                        } else if val.to_lowercase() == "<embedded>"
-                            || val.to_lowercase() == "<default>"
-                        {
-                            match OpeningBook::load_from_bytes(book::BOOK_DATA, "<embedded>") {
-                                Ok(book) => {
-                                    engine.book = Some(book);
-                                    eprintln!("info string Book switched to embedded");
-                                }
-                                Err(e) => {
-                                    eprintln!("info string Failed to load embedded book: {}", e)
-                                }
-                            }
-                        } else {
-                            let path = std::path::Path::new(&val);
-                            if !try_load_book(&mut engine, path) {
-                                if let Ok(exe_path) = std::env::current_exe() {
-                                    if let Some(exe_dir) = exe_path.parent() {
-                                        try_load_book(&mut engine, &exe_dir.join(&val));
-                                    }
-                                }
-                            }
-                        }
-                    }
-                    "nnue" => {
-                        if val.is_empty() {
-                            match evaluate::reset_nnue() {
-                                Ok(()) => eprintln!(
-                                    "info string NNUE disabled (eval will fall back to classic)"
-                                ),
-                                Err(e) => eprintln!("info string Failed to disable NNUE: {}", e),
-                            }
-                        } else if val.to_lowercase() == "<embedded>"
-                            || val.to_lowercase() == "<default>"
-                        {
-                            match evaluate::init_embedded_nnue() {
-                                Ok(()) => {}
-                                Err(e) => {
-                                    eprintln!("info string Failed to load embedded NNUE: {}", e)
-                                }
-                            }
-                        } else {
-                            maybe_load_nnue(&val);
-                        }
-                    }
-                    "nnuebackend" | "nnue backend" | "searchbackend" | "search backend" => {
-                        set_nnue_backend(&val);
-                    }
-                    "syzygypath" => {
-                        if val.is_empty() || val.to_lowercase() == "<empty>" {
-                            engine
-                                .searcher
-                                .syzygy
-                                .load("<empty>")
-                                .expect("disabling Syzygy cannot fail");
-                            eprintln!("info string Syzygy tables disabled");
-                        } else {
-                            match engine.searcher.syzygy.load(&val) {
-                                Ok(()) => eprintln!("info string Syzygy tables loaded: {}", val),
-                                Err(e) => {
-                                    eprintln!("info string Failed to load Syzygy tables: {}", e)
-                                }
-                            }
-                        }
-                    }
-                    "uci_chess960" => {
-                        let enable = val == "true";
-                        set_chess960_mode(&mut engine, enable);
-                        if enable {
-                            eprintln!("info string Chess960 mode enabled");
-                        } else {
-                            eprintln!("info string Chess960 mode disabled");
-                        }
-                    }
-                    "tune" => {
-                        if val.is_empty() {
-                            tune::reset();
-                            eprintln!("info string Tune overrides cleared");
-                        } else {
-                            let parsed = parse_tune_value(&val);
-                            match parsed {
-                                Ok(overrides) => {
-                                    for (param, value) in overrides {
-                                        tune::set(param, value);
-                                        eprintln!("info string Tune {} = {}", param.name(), value);
-                                    }
-                                }
-                                Err(message) => {
-                                    eprintln!(
-                                        "info string Ignoring invalid Tune value: {}",
-                                        message
-                                    )
-                                }
-                            }
-                        }
-                    }
-                    "move overhead" | "moveoverhead" => {
-                        let parsed = val.parse::<f64>();
-                        if !parsed.is_ok_and(|value| time_manager.set_move_overhead_ms(value)) {
-                            eprintln!("info string Ignoring out-of-range Move Overhead: {}", val);
-                        }
-                    }
-                    "ponder" => match parse_check_value(&val) {
-                        Some(enable) => ponder_enabled = enable,
-                        None => eprintln!("info string Ignoring invalid Ponder value: {}", val),
-                    },
-                    _ => {
-                        parse_setoption(&mut engine, &name, &val);
-                    }
-                }
+                handle_setoption(
+                    &mut engine,
+                    &name,
+                    &val,
+                    &mut time_manager,
+                    &mut ponder_enabled,
+                );
             }
             "tune" => {
-                let overrides = tune::active_overrides();
-                if overrides.is_empty() {
-                    println!("info string tune: no active overrides");
-                } else {
-                    for (param, value) in overrides {
-                        println!("info string tune {} = {}", param.name(), value);
-                    }
-                }
+                print_tune_overrides();
             }
             "eval" => {
-                let score = evaluate::evaluate_nnue(&engine.st);
-                let classic = ember_chess::evaluate::evaluate(&engine.st);
-                let stm_sign = if engine.st.w { 1 } else { -1 };
-                println!(
-                    "info string NNUE eval: {} cp (from white), {} cp (from stm)",
-                    score,
-                    score * stm_sign
-                );
-                println!(
-                    "info string Classic eval: {} cp (from white), {} cp (from stm)",
-                    classic,
-                    classic * stm_sign
-                );
+                print_eval(&engine);
             }
             "position" => {
-                cancel_search(&mut engine, &mut search_task, false, ponder_enabled);
-                parse_position(&mut engine, &parts);
+                handle_position(&mut engine, &mut search_task, &parts, ponder_enabled);
             }
             "go" => {
-                if search_task.is_some() {
-                    continue;
-                }
-
-                let limits = parse_go_params(&parts, &engine, &mut time_manager);
-                let search_start = Instant::now();
-                if !limits.ponder
-                    && limits.clock_managed
-                    && limits.hard_seconds <= SHORT_SYNC_SEARCH_LIMIT_SECONDS
-                {
-                    let result = engine.find_best_move_with_time_limits_started_at(
-                        limits.soft_seconds,
-                        limits.hard_seconds,
-                        limits.depth,
-                        limits.node_limit,
-                        search_start,
-                    );
-                    print_bestmove(&engine, &result.0, ponder_enabled);
-                    continue;
-                }
-                let search_id = next_search_id;
-                next_search_id = next_search_id.wrapping_add(1);
-
-                let st = engine.st;
-                let shared_tt = Arc::clone(&engine.shared_tt);
-                let search_pool = Arc::clone(&engine.search_pool);
-                let deadline_watchdog = Arc::clone(&engine.deadline_watchdog);
-                let task_deadline_watchdog = Arc::clone(&deadline_watchdog);
-                let stopped = Arc::new(AtomicBool::new(false));
-                let pondering = Arc::new(AtomicBool::new(limits.ponder));
-                let num_threads = engine.num_threads;
-                let multi_pv = engine.multi_pv;
-                let own_book = engine.own_book;
-                let book = if limits.ponder || !engine.own_book {
-                    None
-                } else {
-                    engine.book.clone()
-                };
-                let book_config = EngineBookConfig::new(
-                    book,
-                    engine.book_min_move_weight,
-                    engine.book_min_move_weight_permille,
-                )
-                .with_random_book_move(engine.random_book_move);
-
-                let mut search_searcher = ember_chess::search::Searcher::new(
-                    Arc::clone(&shared_tt),
-                    Arc::clone(&stopped),
+                handle_go(
+                    &mut engine,
+                    &mut search_task,
+                    &mut next_search_id,
+                    &mut time_manager,
+                    &event_tx,
+                    &parts,
+                    ponder_enabled,
                 );
-                engine.searcher.copy_root_context_to(&mut search_searcher);
-                search_searcher.pondering = Arc::clone(&pondering);
-                search_searcher.tt_mb = engine.searcher.tt_mb;
-                #[cfg(feature = "decision-trace")]
-                let trace_path = engine.trace.path().map(|p| p.display().to_string());
-
-                let stopped_for_search = Arc::clone(&stopped);
-                let search_finished_tx = event_tx.clone();
-                let (tx, rx) = mpsc::channel();
-
-                let handle = thread::Builder::new()
-                    .name("search".into())
-                    .stack_size(SEARCH_THREAD_STACK_SIZE)
-                    .spawn(move || {
-                        let mut search_engine = Engine::new_with(
-                            st,
-                            search_searcher,
-                            shared_tt,
-                            search_pool,
-                            deadline_watchdog,
-                            num_threads,
-                            stopped_for_search,
-                            book_config,
-                        );
-                        search_engine.own_book = own_book;
-                        search_engine.multi_pv = multi_pv;
-                        #[cfg(feature = "decision-trace")]
-                        if let Some(tp) = trace_path {
-                            search_engine.set_trace_file(&tp);
-                        }
-                        let result = if limits.clock_managed {
-                            search_engine.find_best_move_with_time_limits_prepared_started_at(
-                                limits.soft_seconds,
-                                limits.hard_seconds,
-                                limits.depth,
-                                limits.node_limit,
-                                search_start,
-                            )
-                        } else {
-                            search_engine
-                                .find_best_move_prepared_untimed(limits.depth, limits.node_limit)
-                        };
-                        let learning = search_engine.searcher.export_learning();
-                        tx.send(SearchCompletion { result, learning }).ok();
-                        search_finished_tx
-                            .send(UciEvent::SearchFinished(search_id))
-                            .ok();
-                    })
-                    .expect("failed to spawn search thread");
-
-                search_task = Some(SearchTask {
-                    id: search_id,
-                    handle: Some(handle),
-                    stopped,
-                    pondering,
-                    deadline_watchdog: task_deadline_watchdog,
-                    hard_deadline: (limits.clock_managed && limits.ponder).then(|| {
-                        search_start
-                            .checked_add(Duration::from_secs_f64(limits.hard_seconds.max(0.0)))
-                            .unwrap_or(search_start)
-                    }),
-                    deadline_registration: None,
-                    rx,
-                    completion: None,
-                });
             }
             "ponderhit" => {
-                let should_emit = if let Some(task) = search_task.as_mut() {
-                    task.pondering.store(false, Ordering::SeqCst);
-                    if task.has_finished() {
-                        task.collect_completion();
-                        true
-                    } else {
-                        if let Some(deadline) = task.hard_deadline.take() {
-                            match task
-                                .deadline_watchdog
-                                .arm(deadline, Arc::clone(&task.stopped))
-                            {
-                                Ok(registration) => {
-                                    task.deadline_registration = Some(registration)
-                                }
-                                Err(error) => eprintln!(
-                                    "info string deadline watchdog arm failed after ponderhit: {error}"
-                                ),
-                            }
-                        }
-                        false
-                    }
-                } else {
-                    false
-                };
-                if should_emit {
-                    let mut task = search_task.take().unwrap();
-                    apply_search_completion(&mut engine, &mut task, true, ponder_enabled);
-                }
+                handle_ponderhit(&mut engine, &mut search_task, ponder_enabled);
             }
             "bench" => {
-                cancel_search(&mut engine, &mut search_task, false, ponder_enabled);
-                let (depth, count) = parse_bench_params(&parts);
-                run_bench(&engine, depth, count);
+                handle_bench(&mut engine, &mut search_task, &parts, ponder_enabled);
             }
             "stop" => {
                 cancel_search(&mut engine, &mut search_task, true, ponder_enabled);
