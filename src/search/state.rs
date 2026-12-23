@@ -955,13 +955,20 @@ impl Searcher {
         false
     }
 
-    #[inline(always)]
-    pub(super) fn static_eval_classic<const CHESS960: bool>(&self, st: &BoardState) -> i32 {
-        let base = evaluate(st) * if st.w { 1 } else { -1 };
+    fn apply_eval_correction<const CHESS960: bool>(&self, st: &BoardState, base: i32) -> i32 {
         if CHESS960 && st.mc <= 3 {
             return self.apply_corr(st, base);
         }
-        self.apply_corr(st, base)
+        self.apply_corr(
+            st,
+            with_endgame_mopup(self.endgame_mopup_enabled(), st, base),
+        )
+    }
+
+    #[inline(always)]
+    pub(super) fn static_eval_classic<const CHESS960: bool>(&self, st: &BoardState) -> i32 {
+        let base = evaluate(st) * if st.w { 1 } else { -1 };
+        self.apply_eval_correction::<CHESS960>(st, base)
     }
 
     #[inline(always)]
@@ -1003,10 +1010,7 @@ impl Searcher {
             }
         }
         let stm_score = if st.w { score } else { -score };
-        self.apply_corr(
-            st,
-            with_endgame_mopup(self.endgame_mopup_enabled(), st, stm_score),
-        )
+        self.apply_eval_correction::<CHESS960>(st, stm_score)
     }
 
     #[inline(always)]
@@ -1030,10 +1034,7 @@ impl Searcher {
             threats.refresh(net, st);
             net.forward_with_threats::<B>(&acc, &threats, stm, pc)
         };
-        self.apply_corr(
-            st,
-            with_endgame_mopup(self.endgame_mopup_enabled(), st, base),
-        )
+        self.apply_eval_correction::<CHESS960>(st, base)
     }
 
     #[inline(always)]
@@ -1061,10 +1062,7 @@ impl Searcher {
                 evaluate_ember_v2_with_backend::<B>(net, st)
             )
         };
-        self.apply_corr(
-            st,
-            with_endgame_mopup(self.endgame_mopup_enabled(), st, base),
-        )
+        self.apply_eval_correction::<CHESS960>(st, base)
     }
 
     #[inline(always)]
@@ -1081,7 +1079,7 @@ impl Searcher {
             st,
             evaluate_ember_v2_with_backend::<B>(net, st),
         );
-        self.apply_corr(st, base)
+        self.apply_eval_correction::<CHESS960>(st, base)
     }
 
     pub fn corrected_eval(&self, st: &BoardState) -> i32 {
@@ -1160,10 +1158,7 @@ impl Searcher {
 
     pub(super) fn corrected_eval_classic<const CHESS960: bool>(&self, st: &BoardState) -> i32 {
         let base = evaluate(st) * if st.w { 1 } else { -1 };
-        if CHESS960 && st.mc <= 3 {
-            return self.apply_corr(st, base);
-        }
-        self.apply_corr(st, base)
+        self.apply_eval_correction::<CHESS960>(st, base)
     }
 
     #[inline(always)]
@@ -1179,10 +1174,7 @@ impl Searcher {
         B::refresh(&mut acc, net, st);
         let score = evaluate_nnue_acc_with_backend::<B>(net, &acc, st);
         let stm_score = if st.w { score } else { -score };
-        self.apply_corr(
-            st,
-            with_endgame_mopup(self.endgame_mopup_enabled(), st, stm_score),
-        )
+        self.apply_eval_correction::<CHESS960>(st, stm_score)
     }
 
     #[inline(always)]
@@ -1201,10 +1193,7 @@ impl Searcher {
         let stm = if st.w { WHITE } else { BLACK };
         let pc: u32 = (0..12).map(|i| st.bb[i].count_ones()).sum();
         let base = net.forward_with_threats::<B>(&acc, &threats, stm, pc);
-        self.apply_corr(
-            st,
-            with_endgame_mopup(self.endgame_mopup_enabled(), st, base),
-        )
+        self.apply_eval_correction::<CHESS960>(st, base)
     }
 
     /// Returns true when this call wrote the correction table.
