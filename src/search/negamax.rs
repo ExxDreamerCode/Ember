@@ -2810,7 +2810,7 @@ impl Searcher {
         negamax_mode_body!(
             self,
             negamax_mode_scalar,
-            qsearch_mode_scalar,
+            qsearch_mode_common,
             st,
             depth,
             ply,
@@ -2842,7 +2842,7 @@ impl Searcher {
         negamax_mode_body!(
             self,
             negamax_mode_simd128,
-            qsearch_mode_simd128,
+            qsearch_mode_common,
             st,
             depth,
             ply,
@@ -2874,7 +2874,7 @@ impl Searcher {
         negamax_mode_body!(
             self,
             negamax_mode_simd256,
-            qsearch_mode_simd256,
+            qsearch_mode_common,
             st,
             depth,
             ply,
@@ -2906,7 +2906,7 @@ impl Searcher {
         negamax_mode_body!(
             self,
             negamax_mode_simd512,
-            qsearch_mode_simd512,
+            qsearch_mode_common,
             st,
             depth,
             ply,
@@ -2941,7 +2941,7 @@ impl Searcher {
             negamax_mode_body!(
                 self,
                 negamax_mode_x86_v3,
-                qsearch_mode_x86_v3,
+                qsearch_mode_common,
                 st,
                 depth,
                 ply,
@@ -2979,7 +2979,7 @@ impl Searcher {
             negamax_mode_body!(
                 self,
                 negamax_mode_x86_avx512,
-                qsearch_mode_x86_avx512,
+                qsearch_mode_common,
                 st,
                 depth,
                 ply,

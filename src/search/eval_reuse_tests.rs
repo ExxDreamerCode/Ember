@@ -1,5 +1,3 @@
-//! Private evaluator-count, freshness, exit-order and state contracts. TSV root
-//! move assertions cannot observe the SearchEval calls or these internal arrays.
 use super::*;
 use std::cell::RefCell;
 
@@ -8,6 +6,7 @@ struct Counted<'a> {
     calls: &'a RefCell<Vec<(usize, u64, i32)>>,
     stop_after_first: bool,
 }
+
 impl SearchEval for Counted<'_> {
     fn static_eval<const CHESS960: bool>(self, s: &Searcher, st: &BoardState, ply: usize) -> i32 {
         let value = ClassicEval.static_eval::<CHESS960>(s, st, ply);
@@ -17,9 +16,11 @@ impl SearchEval for Counted<'_> {
         }
         value
     }
+
     fn corrected_eval<const CHESS960: bool>(self, s: &Searcher, st: &BoardState) -> i32 {
         ClassicEval.corrected_eval::<CHESS960>(s, st)
     }
+
     #[allow(clippy::too_many_arguments)]
     fn push_acc(
         self,
@@ -35,18 +36,22 @@ impl SearchEval for Counted<'_> {
     ) {
         ClassicEval.push_acc(s, before, after, sr, sc, er, ec, promotion, ply);
     }
+
     fn ensure_child_stack(self, s: &mut Searcher, ply: usize) {
         ClassicEval.ensure_child_stack(s, ply);
     }
+
     fn copy_null_acc(self, s: &mut Searcher, ply: usize) {
         ClassicEval.copy_null_acc(s, ply);
     }
 }
+
 fn position(fen: &str) -> BoardState {
     let mut e = crate::engine::Engine::new();
     e.set_fen(fen);
     e.st
 }
+
 fn searcher() -> Box<Searcher> {
     tune::reset();
     let mut s = Box::new(Searcher::new(
@@ -58,6 +63,7 @@ fn searcher() -> Box<Searcher> {
     s.eval_history.fill(-12345);
     s
 }
+
 const QUIET: &str = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
 
 #[test]
@@ -103,6 +109,7 @@ fn d2e_ldse_legal_rejected_probe_invalidates_parent_reuse() {
     s.shared_tt
         .store(st.hash, 0, expected - 100, TT_BETA, Some(mv));
     let _restore_tuning = enable_ldse(0, 1);
+
     s.singular_extensions_used[2] = 1;
     s.singular_negative_on_line[2] = 1;
     s.singular_extensions_used[3] = 7;
@@ -111,12 +118,14 @@ fn d2e_ldse_legal_rejected_probe_invalidates_parent_reuse() {
     s.path_moves[2] = Some(mv);
     s.rep_stack.push(0x123456789);
     s.rep_stack_len = 1;
+
     let paths = (
         s.path_moves,
         s.singular_extensions_used,
         s.singular_negative_on_line,
         s.singular_ldse_on_line,
     );
+
     let repetition = s.rep_stack.clone();
     let contexts = RefCell::new(Vec::new());
     let trace = RefCell::new(Vec::new());
@@ -138,15 +147,19 @@ fn d2e_ldse_legal_rejected_probe_invalidates_parent_reuse() {
             contexts: &contexts,
         },
     );
+
     tune::reset();
+
     assert_eq!(
         value, alpha,
         "probe must fall through rather than be accepted"
     );
+
     assert!(
         nodes > 2 && trace.borrow().iter().any(|(ply, _, _)| *ply == 3),
         "an actual legal descendant was searched"
     );
+
     assert_eq!(
         trace
             .borrow()
@@ -156,6 +169,7 @@ fn d2e_ldse_legal_rejected_probe_invalidates_parent_reuse() {
         2,
         "restoring the board must not resurrect the parent's reuse eligibility"
     );
+
     assert_eq!(s.eval_history[2], expected);
     assert_eq!(st.hash, before.hash);
     assert_eq!(st.bb, before.bb);
@@ -171,13 +185,16 @@ fn d2e_ldse_legal_rejected_probe_invalidates_parent_reuse() {
         ),
         paths
     );
+
     assert!(contexts.borrow().iter().any(|c| c.ply == 3
         && c.restricted
         && c.ldse == 1
         && c.extensions == 2
         && c.negative == 1
         && c.repetition_len == 2));
+
     let mut child = before;
+
     apply_move(
         &mut child,
         move_sr(mv),
@@ -186,10 +203,12 @@ fn d2e_ldse_legal_rejected_probe_invalidates_parent_reuse() {
         move_ec(mv),
         move_promotion(mv),
     );
+
     assert!(
         s.shared_tt.get_entry(child.hash).is_none(),
         "rejected speculative descendant must not write TT"
     );
+
     assert!(s.corr_hist.iter().all(|v| *v == 0));
     #[cfg(feature = "node-correction-training")]
     assert!(s.corr_staged_touched.is_empty());
@@ -206,7 +225,8 @@ fn d2e_direct_and_recursive_qsearch_use_current_correction() {
     assert_eq!(fresh, old + 120);
     let trace = RefCell::new(Vec::new());
     let mut nodes = 0;
-    let score = s.qsearch_mode_scalar::<false, false, _>(
+
+    let score = s.qsearch_mode_common::<false, false, _>(
         &mut st,
         -INF,
         INF,
@@ -219,6 +239,7 @@ fn d2e_direct_and_recursive_qsearch_use_current_correction() {
         },
         None,
     );
+
     assert_eq!(score, fresh);
     assert_eq!(trace.borrow()[0].2, fresh);
 
@@ -229,7 +250,8 @@ fn d2e_direct_and_recursive_qsearch_use_current_correction() {
     let trace = RefCell::new(Vec::new());
     let mut nodes = 0;
     let stand = ClassicEval.static_eval::<false>(&s, &st, 0);
-    s.qsearch_mode_scalar::<false, false, _>(
+
+    s.qsearch_mode_common::<false, false, _>(
         &mut st,
         -INF,
         INF,
@@ -242,6 +264,7 @@ fn d2e_direct_and_recursive_qsearch_use_current_correction() {
         },
         Some(stand),
     );
+
     assert!(
         trace
             .borrow()
@@ -257,13 +280,16 @@ fn d2e_direct_and_recursive_qsearch_use_current_correction() {
 fn d2e_descendant_training_boundary_requires_a_fresh_entry() {
     let mut st = position("7k/8/8/8/8/8/8/R3K3 w - - 0 1");
     let mut s = searcher();
+
     #[cfg(feature = "search-debug")]
     {
         s.debug.disable_corr_node_train = false;
     }
+
     let old = ClassicEval.static_eval::<false>(&s, &st, 0);
     let initial_calls = RefCell::new(Vec::new());
     let mut initial_nodes = 0;
+
     assert_eq!(
         s.negamax_mode_scalar::<false, false, false, _>(
             &mut st,
@@ -284,6 +310,7 @@ fn d2e_descendant_training_boundary_requires_a_fresh_entry() {
 
     let mut descendant = st;
     let mv = generate_moves(&st, st.w, &st.cr, st.ep)[0];
+
     apply_move(
         &mut descendant,
         move_sr(mv),
@@ -292,6 +319,7 @@ fn d2e_descendant_training_boundary_requires_a_fresh_entry() {
         move_ec(mv),
         move_promotion(mv),
     );
+
     // The same pawn/side slot is shared with an independently completed descendant context.
     let reply = generate_moves(&descendant, descendant.w, &descendant.cr, descendant.ep)[0];
     apply_move(
@@ -302,8 +330,10 @@ fn d2e_descendant_training_boundary_requires_a_fresh_entry() {
         move_ec(reply),
         move_promotion(reply),
     );
+
     assert_eq!(descendant.w, st.w);
     let ev = ClassicEval.static_eval::<false>(&s, &descendant, 0);
+
     assert!(s.train_correction_from_node(
         &descendant,
         ev + 200,
@@ -314,12 +344,14 @@ fn d2e_descendant_training_boundary_requires_a_fresh_entry() {
         false,
         true
     ));
+
     s.flush_correction_staging();
     let fresh = ClassicEval.static_eval::<false>(&s, &st, 0);
     assert!(fresh > old);
     let trace = RefCell::new(Vec::new());
     let mut nodes = 0;
-    let score = s.qsearch_mode_scalar::<false, false, _>(
+
+    let score = s.qsearch_mode_common::<false, false, _>(
         &mut st,
         -INF,
         INF,
@@ -332,10 +364,12 @@ fn d2e_descendant_training_boundary_requires_a_fresh_entry() {
         },
         None,
     );
+
     assert_eq!(score, fresh);
     assert_eq!(trace.borrow()[0].2, fresh);
     let parent_calls = RefCell::new(Vec::new());
     let mut parent_nodes = 0;
+
     assert_eq!(
         s.negamax_mode_scalar::<false, false, false, _>(
             &mut st,
@@ -352,6 +386,7 @@ fn d2e_descendant_training_boundary_requires_a_fresh_entry() {
         ),
         fresh
     );
+
     assert_eq!(parent_calls.borrow().len(), 1);
     assert_eq!(s.eval_history[0], fresh);
 }
@@ -364,16 +399,20 @@ fn d2e_qsearch_exit_order_and_checked_cap_ignore_unused_hints() {
         let trace = RefCell::new(Vec::new());
         let mut nodes = 0;
         s.set_node_limit(Some(u64::MAX));
+
         if mode == 0 {
             s.set_stopped();
         }
+
         if mode == 1 {
             s.set_node_limit(Some(1));
         }
+
         if mode == 2 {
             st.halfmove_clock = 100;
         }
-        let value = s.qsearch_mode_scalar::<false, true, _>(
+
+        let value = s.qsearch_mode_common::<false, true, _>(
             &mut st,
             -INF,
             INF,
@@ -386,6 +425,7 @@ fn d2e_qsearch_exit_order_and_checked_cap_ignore_unused_hints() {
             },
             Some(1234),
         );
+
         assert_eq!(value, 0);
         assert!(trace.borrow().is_empty());
         assert_eq!(nodes, if mode == 0 { 0 } else { 1 });
@@ -395,7 +435,8 @@ fn d2e_qsearch_exit_order_and_checked_cap_ignore_unused_hints() {
     let expected = ClassicEval.static_eval::<false>(&s, &st, 0);
     let trace = RefCell::new(Vec::new());
     let mut nodes = 0;
-    let value = s.qsearch_mode_scalar::<false, false, _>(
+
+    let value = s.qsearch_mode_common::<false, false, _>(
         &mut st,
         -INF,
         INF,
@@ -408,6 +449,7 @@ fn d2e_qsearch_exit_order_and_checked_cap_ignore_unused_hints() {
         },
         Some(-12345),
     );
+
     assert_eq!(value, expected);
     assert_eq!(
         trace.borrow().len(),
@@ -422,6 +464,7 @@ fn d2e_parent_stop_and_manual_fresh_reference_preserve_state() {
     let mut s = searcher();
     let trace = RefCell::new(Vec::new());
     let mut nodes = 0;
+
     let value = s.negamax_mode_scalar::<false, false, false, _>(
         &mut st,
         0,
@@ -435,6 +478,7 @@ fn d2e_parent_stop_and_manual_fresh_reference_preserve_state() {
             stop_after_first: true,
         },
     );
+
     assert_eq!(value, 0);
     assert_eq!(
         nodes, 1,
@@ -449,6 +493,7 @@ fn d2e_parent_stop_and_manual_fresh_reference_preserve_state() {
     let mut st_b = st_a;
     let trace = RefCell::new(Vec::new());
     let mut na = 0;
+
     let va = a.negamax_mode_scalar::<false, false, false, _>(
         &mut st_a,
         0,
@@ -462,9 +507,11 @@ fn d2e_parent_stop_and_manual_fresh_reference_preserve_state() {
             stop_after_first: false,
         },
     );
+
     b.eval_history[2] = ClassicEval.static_eval::<false>(&b, &st_b, 2);
     let mut nb = 1;
-    let vb = b.qsearch_mode_scalar::<false, false, _>(
+
+    let vb = b.qsearch_mode_common::<false, false, _>(
         &mut st_b,
         -INF,
         INF,
@@ -474,6 +521,7 @@ fn d2e_parent_stop_and_manual_fresh_reference_preserve_state() {
         ClassicEval,
         None,
     );
+
     assert_eq!((va, na), (vb, nb));
     assert_eq!(
         crate::board::board_to_fen(&st_a),
@@ -515,12 +563,14 @@ impl Drop for RestoreTuning {
         tune::reset();
     }
 }
+
 fn enable_ldse(depth: i64, per_line: i64) -> RestoreTuning {
     tune::set(TuneParam::LdseEnabled, 1);
     tune::set(TuneParam::LdseMaxDepth, depth);
     tune::set(TuneParam::LdseMaxPerLine, per_line);
     RestoreTuning
 }
+
 #[derive(Clone, Copy)]
 struct Context {
     ply: usize,
@@ -530,11 +580,13 @@ struct Context {
     negative: u8,
     repetition_len: usize,
 }
+
 #[derive(Clone, Copy)]
 struct Observed<'a> {
     inner: Counted<'a>,
     contexts: &'a RefCell<Vec<Context>>,
 }
+
 impl SearchEval for Observed<'_> {
     fn static_eval<const CHESS960: bool>(self, s: &Searcher, st: &BoardState, ply: usize) -> i32 {
         self.contexts.borrow_mut().push(Context {
@@ -547,9 +599,11 @@ impl SearchEval for Observed<'_> {
         });
         self.inner.static_eval::<CHESS960>(s, st, ply)
     }
+
     fn corrected_eval<const CHESS960: bool>(self, s: &Searcher, st: &BoardState) -> i32 {
         self.inner.corrected_eval::<CHESS960>(s, st)
     }
+
     #[allow(clippy::too_many_arguments)]
     fn push_acc(
         self,
@@ -566,9 +620,11 @@ impl SearchEval for Observed<'_> {
         self.inner
             .push_acc(s, before, after, sr, sc, er, ec, promotion, ply);
     }
+
     fn ensure_child_stack(self, s: &mut Searcher, ply: usize) {
         self.inner.ensure_child_stack(s, ply);
     }
+
     fn copy_null_acc(self, s: &mut Searcher, ply: usize) {
         self.inner.copy_null_acc(s, ply);
     }
@@ -586,6 +642,7 @@ fn d2e_ldse_false_ignores_enabled_probe_configuration() {
     let trace = RefCell::new(Vec::new());
     let mut nodes = 0;
     let alpha = expected + 2000;
+
     let score = s.negamax_mode_scalar::<false, false, false, _>(
         &mut st,
         0,
@@ -599,6 +656,7 @@ fn d2e_ldse_false_ignores_enabled_probe_configuration() {
             stop_after_first: false,
         },
     );
+
     assert_eq!(score, alpha);
     assert_eq!(nodes, 2);
     assert_eq!(trace.borrow().len(), 1);
@@ -611,6 +669,7 @@ fn d2e_positive_depth_ldse_preserves_routing_and_learning_state() {
     let mv = generate_moves(&original, original.w, &original.cr, original.ep)[0];
     let mut enabled = searcher();
     let mut reference = searcher();
+
     for s in [&mut enabled, &mut reference] {
         s.shared_tt
             .store(original.hash, 0, score_to_tt(0, 1), TT_BETA, Some(mv));
@@ -620,6 +679,7 @@ fn d2e_positive_depth_ldse_preserves_routing_and_learning_state() {
             s.debug.disable_corr_node_train = false;
         }
     }
+
     let _restore_tuning = enable_ldse(4, 1);
     let contexts = RefCell::new(Vec::new());
     let trace = RefCell::new(Vec::new());
@@ -627,6 +687,7 @@ fn d2e_positive_depth_ldse_preserves_routing_and_learning_state() {
     let mut b = original;
     let mut na = 0;
     let mut nb = 0;
+
     let va = enabled.negamax_mode_scalar::<false, false, true, _>(
         &mut a,
         3,
@@ -643,6 +704,7 @@ fn d2e_positive_depth_ldse_preserves_routing_and_learning_state() {
             contexts: &contexts,
         },
     );
+
     let vb = reference.negamax_mode_scalar::<false, false, false, _>(
         &mut b,
         3,
@@ -653,6 +715,7 @@ fn d2e_positive_depth_ldse_preserves_routing_and_learning_state() {
         &mut nb,
         ClassicEval,
     );
+
     assert_eq!(va, vb);
     assert!(
         na > nb,
@@ -712,7 +775,9 @@ fn d2e_illegal_ldse_attempt_keeps_hint_invalidated_without_probe_flag() {
     let original = st;
     let illegal = crate::board::encode_move(4, 4, 3, 4, 0);
     let mut trial = st;
+
     assert!(!try_apply_move_mode::<false>(&mut trial, illegal));
+
     let expected = ClassicEval.static_eval::<false>(&s, &st, 2);
     s.shared_tt
         .store(st.hash, 0, expected - 100, TT_BETA, Some(illegal));
@@ -720,6 +785,7 @@ fn d2e_illegal_ldse_attempt_keeps_hint_invalidated_without_probe_flag() {
     let trace = RefCell::new(Vec::new());
     let mut nodes = 0;
     let alpha = expected + 2000;
+
     assert!(ldse_candidate(
         true,
         Some(illegal),
@@ -733,6 +799,7 @@ fn d2e_illegal_ldse_attempt_keeps_hint_invalidated_without_probe_flag() {
         0
     )
     .is_some());
+
     let score = s.negamax_mode_scalar::<false, false, true, _>(
         &mut st,
         0,
@@ -746,6 +813,7 @@ fn d2e_illegal_ldse_attempt_keeps_hint_invalidated_without_probe_flag() {
             stop_after_first: false,
         },
     );
+
     assert_eq!(score, alpha);
     assert_eq!(nodes, 2, "an illegal attempt never enters a descendant");
     assert_eq!(

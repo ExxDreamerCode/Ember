@@ -366,7 +366,7 @@ impl Searcher {
         let ember_v2_net = self.ember_v2_net.clone();
         if let Some(net) = ember_v2_net.as_deref() {
             return if st.chess960 {
-                self.qsearch_mode_scalar::<true, false, _>(
+                self.qsearch_mode_common::<true, false, _>(
                     st,
                     alpha,
                     beta,
@@ -380,7 +380,7 @@ impl Searcher {
                     None,
                 )
             } else {
-                self.qsearch_mode_scalar::<false, false, _>(
+                self.qsearch_mode_common::<false, false, _>(
                     st,
                     alpha,
                     beta,
@@ -399,7 +399,7 @@ impl Searcher {
         match (st.chess960, nnue_net.as_deref()) {
             (true, Some(net)) => {
                 if net.has_threat_features() {
-                    self.qsearch_mode_scalar::<true, false, _>(
+                    self.qsearch_mode_common::<true, false, _>(
                         st,
                         alpha,
                         beta,
@@ -413,7 +413,7 @@ impl Searcher {
                         None,
                     )
                 } else {
-                    self.qsearch_mode_scalar::<true, false, _>(
+                    self.qsearch_mode_common::<true, false, _>(
                         st,
                         alpha,
                         beta,
@@ -428,7 +428,7 @@ impl Searcher {
                     )
                 }
             }
-            (true, None) => self.qsearch_mode_scalar::<true, false, _>(
+            (true, None) => self.qsearch_mode_common::<true, false, _>(
                 st,
                 alpha,
                 beta,
@@ -440,7 +440,7 @@ impl Searcher {
             ),
             (false, Some(net)) => {
                 if net.has_threat_features() {
-                    self.qsearch_mode_scalar::<false, false, _>(
+                    self.qsearch_mode_common::<false, false, _>(
                         st,
                         alpha,
                         beta,
@@ -454,7 +454,7 @@ impl Searcher {
                         None,
                     )
                 } else {
-                    self.qsearch_mode_scalar::<false, false, _>(
+                    self.qsearch_mode_common::<false, false, _>(
                         st,
                         alpha,
                         beta,
@@ -469,7 +469,7 @@ impl Searcher {
                     )
                 }
             }
-            (false, None) => self.qsearch_mode_scalar::<false, false, _>(
+            (false, None) => self.qsearch_mode_common::<false, false, _>(
                 st,
                 alpha,
                 beta,
@@ -482,8 +482,8 @@ impl Searcher {
         }
     }
 
-    #[allow(clippy::too_many_arguments)]
-    pub(super) fn qsearch_mode_scalar<
+    #[inline(always)]
+    pub(super) fn qsearch_mode_common<
         const CHESS960: bool,
         const NODE_LIMITED: bool,
         E: SearchEval,
@@ -500,7 +500,7 @@ impl Searcher {
     ) -> i32 {
         qsearch_mode_body!(
             self,
-            qsearch_mode_scalar,
+            qsearch_mode_common,
             st,
             alpha,
             beta,
@@ -510,165 +510,5 @@ impl Searcher {
             eval,
             precomputed_eval
         )
-    }
-
-    #[allow(clippy::too_many_arguments)]
-    pub(super) fn qsearch_mode_simd128<
-        const CHESS960: bool,
-        const NODE_LIMITED: bool,
-        E: SearchEval,
-    >(
-        &mut self,
-        st: &mut BoardState,
-        mut alpha: i32,
-        beta: i32,
-        depth: i32,
-        cnt: &mut u64,
-        ply: usize,
-        eval: E,
-        precomputed_eval: Option<i32>,
-    ) -> i32 {
-        qsearch_mode_body!(
-            self,
-            qsearch_mode_simd128,
-            st,
-            alpha,
-            beta,
-            depth,
-            cnt,
-            ply,
-            eval,
-            precomputed_eval
-        )
-    }
-
-    #[allow(clippy::too_many_arguments)]
-    pub(super) fn qsearch_mode_simd256<
-        const CHESS960: bool,
-        const NODE_LIMITED: bool,
-        E: SearchEval,
-    >(
-        &mut self,
-        st: &mut BoardState,
-        mut alpha: i32,
-        beta: i32,
-        depth: i32,
-        cnt: &mut u64,
-        ply: usize,
-        eval: E,
-        precomputed_eval: Option<i32>,
-    ) -> i32 {
-        qsearch_mode_body!(
-            self,
-            qsearch_mode_simd256,
-            st,
-            alpha,
-            beta,
-            depth,
-            cnt,
-            ply,
-            eval,
-            precomputed_eval
-        )
-    }
-
-    #[allow(clippy::too_many_arguments)]
-    pub(super) fn qsearch_mode_simd512<
-        const CHESS960: bool,
-        const NODE_LIMITED: bool,
-        E: SearchEval,
-    >(
-        &mut self,
-        st: &mut BoardState,
-        mut alpha: i32,
-        beta: i32,
-        depth: i32,
-        cnt: &mut u64,
-        ply: usize,
-        eval: E,
-        precomputed_eval: Option<i32>,
-    ) -> i32 {
-        qsearch_mode_body!(
-            self,
-            qsearch_mode_simd512,
-            st,
-            alpha,
-            beta,
-            depth,
-            cnt,
-            ply,
-            eval,
-            precomputed_eval
-        )
-    }
-
-    #[cfg(target_arch = "x86_64")]
-    #[target_feature(enable = "avx,avx2,bmi1,bmi2,fma,lzcnt,popcnt")]
-    #[allow(clippy::too_many_arguments)]
-    pub(super) unsafe fn qsearch_mode_x86_v3<
-        const CHESS960: bool,
-        const NODE_LIMITED: bool,
-        E: SearchEval,
-    >(
-        &mut self,
-        st: &mut BoardState,
-        mut alpha: i32,
-        beta: i32,
-        depth: i32,
-        cnt: &mut u64,
-        ply: usize,
-        eval: E,
-        precomputed_eval: Option<i32>,
-    ) -> i32 {
-        unsafe {
-            qsearch_mode_body!(
-                self,
-                qsearch_mode_x86_v3,
-                st,
-                alpha,
-                beta,
-                depth,
-                cnt,
-                ply,
-                eval,
-                precomputed_eval
-            )
-        }
-    }
-
-    #[cfg(target_arch = "x86_64")]
-    #[target_feature(
-        enable = "avx,avx2,avx512f,avx512bw,avx512dq,avx512vl,bmi1,bmi2,fma,lzcnt,popcnt"
-    )]
-    #[allow(clippy::too_many_arguments)]
-    pub(super) unsafe fn qsearch_mode_x86_avx512<
-        const CHESS960: bool,
-        const NODE_LIMITED: bool,
-        E: SearchEval,
-    >(
-        &mut self,
-        st: &mut BoardState,
-        mut alpha: i32,
-        beta: i32,
-        depth: i32,
-        cnt: &mut u64,
-        ply: usize,
-        eval: E,
-        precomputed_eval: Option<i32>,
-    ) -> i32 {
-        unsafe {
-            qsearch_mode_body!(
-                self,
-                qsearch_mode_x86_avx512,
-                st,
-                alpha,
-                beta,
-                depth,
-                cnt,
-                ply,
-                eval,
-                precomputed_eval
-            )
-        }
     }
 }
