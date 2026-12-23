@@ -39,7 +39,6 @@ fn qualifying_singular_evidence(mv: Move) -> SingularEvidence {
         tt_age: 0,
         tt_move_is_legal: true,
         negative_extensions_on_line: 0,
-        ldse_used_on_line: false,
     }
 }
 

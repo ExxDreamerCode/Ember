@@ -83,7 +83,6 @@ pub(super) enum SingularEligibility {
     Eligible(SingularCandidate),
 }
 
-#[allow(dead_code)]
 #[derive(Clone, Copy, Debug)]
 pub(super) struct SingularEvidence {
     pub(super) enabled: bool,
@@ -107,7 +106,6 @@ pub(super) struct SingularEvidence {
     pub(super) tt_age: u8,
     pub(super) tt_move_is_legal: bool,
     pub(super) negative_extensions_on_line: u8,
-    pub(super) ldse_used_on_line: bool,
 }
 
 #[derive(Clone, Copy)]
@@ -319,19 +317,6 @@ pub(super) fn singular_margin(evidence: SingularEvidence) -> i32 {
 
 pub(super) fn singular_path_budget(depth: i32) -> u8 {
     (1 + depth.max(0) / 12).min(3) as u8
-}
-
-#[allow(dead_code)]
-pub(super) fn singular_ladder_margin(extension: i32) -> i32 {
-    let step = tune::get_int(
-        TuneParam::ExtensionLadderStepCp,
-        i64::from(SINGULAR_LADDER_STEP_CP_DEFAULT),
-    ) as i32;
-    if extension <= 0 {
-        return 0;
-    }
-    let n = extension.max(0);
-    step * (n * (n + 1) / 2)
 }
 
 #[allow(clippy::too_many_arguments)]

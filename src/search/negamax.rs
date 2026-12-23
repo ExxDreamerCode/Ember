@@ -917,7 +917,6 @@ macro_rules! negamax_mode_body {
             tt_age,
             tt_move_is_legal,
             negative_extensions_on_line: $this.singular_negative_extensions_on_line($ply),
-            ldse_used_on_line: LDSE && $this.singular_ldse_used_on_line($ply) > 0,
         };
         let singular_adjustment = match singular_candidate(singular_evidence) {
             SingularEligibility::NoCandidate => None,

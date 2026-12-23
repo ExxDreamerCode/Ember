@@ -32,6 +32,7 @@ fn attackers_to(bb: &[u64; 12], occ: u64, sq: usize, by_white: bool) -> u64 {
     att |= (r | q) & rook_attacks(sq, occ);
     att
 }
+
 #[inline]
 fn ray_between(a: usize, b: usize) -> u64 {
     let ar = (a / 8) as i32;
@@ -1092,10 +1093,6 @@ pub fn generate_moves_into_mode<const CHESS960: bool>(
         0u64
     };
     let (pinned_bb, pin_mask) = compute_pins(&st.bb, occ, own, king_sq_own, wturn);
-    let _back = if wturn { 7usize } else { 0usize };
-
-    let result = out;
-
     macro_rules! try_push {
         ($from:expr, $to:expr) => {{
             let f = $from;
@@ -1107,7 +1104,7 @@ pub fn generate_moves_into_mode<const CHESS960: bool>(
                     !0u64
                 };
                 if allowed & bit(t) != 0 {
-                    result.push(encode_move(sq_r(f), sq_c(f), sq_r(t), sq_c(t), 0));
+                    out.push(encode_move(sq_r(f), sq_c(f), sq_r(t), sq_c(t), 0));
                 }
             }
         }};
@@ -1128,7 +1125,7 @@ pub fn generate_moves_into_mode<const CHESS960: bool>(
                     bb2[pi as usize] &= !bit(f);
                     bb2[pi as usize] |= bit(t);
                     if !is_attacked(&bb2, king_sq_own, !wturn) {
-                        result.push(encode_move(sq_r(f), sq_c(f), sq_r(t), sq_c(t), 0));
+                        out.push(encode_move(sq_r(f), sq_c(f), sq_r(t), sq_c(t), 0));
                     }
                 }
             }
@@ -1146,7 +1143,7 @@ pub fn generate_moves_into_mode<const CHESS960: bool>(
                     !0u64
                 };
                 if allowed & bit(t) != 0 {
-                    result.push(encode_move(sq_r(f), sq_c(f), sq_r(t), sq_c(t), $promotion));
+                    out.push(encode_move(sq_r(f), sq_c(f), sq_r(t), sq_c(t), $promotion));
                 }
             }
         }};
@@ -1329,8 +1326,7 @@ pub fn generate_moves_into_mode<const CHESS960: bool>(
         let mut queens = if wturn { st.bb[WQ] } else { st.bb[BQ] };
         while queens != 0 {
             let f = queens.trailing_zeros() as usize;
-            let att = (bishop_attacks(f, occ) | rook_attacks(f, occ)) & !own & !enemy_king;
-            let mut att = att;
+            let mut att = (bishop_attacks(f, occ) | rook_attacks(f, occ)) & !own & !enemy_king;
             while att != 0 {
                 let t = att.trailing_zeros() as usize;
                 try_push!(f, t);
@@ -1357,15 +1353,15 @@ pub fn generate_moves_into_mode<const CHESS960: bool>(
                 bb2[cap as usize] &= !bit(t);
             }
             if !is_attacked(&bb2, t, !wturn) {
-                result.push(encode_move(sq_r(kf), sq_c(kf), sq_r(t), sq_c(t), 0));
+                out.push(encode_move(sq_r(kf), sq_c(kf), sq_r(t), sq_c(t), 0));
             }
             att &= att - 1;
         }
         if !in_check && CHESS960 {
             let kr = if wturn { 7usize } else { 0usize };
             let king_col = sq_c(kf);
-            try_chess960_castle(st, wturn, cr, result, true, kf, kr, king_col);
-            try_chess960_castle(st, wturn, cr, result, false, kf, kr, king_col);
+            try_chess960_castle(st, wturn, cr, out, true, kf, kr, king_col);
+            try_chess960_castle(st, wturn, cr, out, false, kf, kr, king_col);
         } else if !in_check {
             let rook_pi = if wturn { WR } else { BR };
             let kr = if wturn { 7usize } else { 0usize };
@@ -1378,7 +1374,7 @@ pub fn generate_moves_into_mode<const CHESS960: bool>(
                 && !is_attacked(&st.bb, sq(kr, 5), !wturn)
                 && !is_attacked(&st.bb, sq(kr, 6), !wturn)
             {
-                result.push(encode_move(kr, 4, kr, 6, 0));
+                out.push(encode_move(kr, 4, kr, 6, 0));
             }
             if cr[if wturn { 1 } else { 3 }]
                 && king_col == 4
@@ -1388,7 +1384,7 @@ pub fn generate_moves_into_mode<const CHESS960: bool>(
                 && !is_attacked(&st.bb, sq(kr, 3), !wturn)
                 && !is_attacked(&st.bb, sq(kr, 2), !wturn)
             {
-                result.push(encode_move(kr, 4, kr, 2, 0));
+                out.push(encode_move(kr, 4, kr, 2, 0));
             }
         }
     }
