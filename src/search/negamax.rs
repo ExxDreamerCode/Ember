@@ -1960,93 +1960,537 @@ impl Searcher {
         can_null: bool,
         cnt: &mut u64,
     ) -> i32 {
-        match self.search_backend {
-            SearchBackendKind::X86Avx512 => {
-                #[cfg(target_arch = "x86_64")]
-                {
-                    return unsafe {
-                        self.negamax_x86_avx512::<NODE_LIMITED, LDSE>(
-                            st, depth, ply, alpha, beta, can_null, cnt,
-                        )
-                    };
-                }
-                #[allow(unreachable_code)]
-                self.negamax_scalar::<NODE_LIMITED, LDSE>(
-                    st, depth, ply, alpha, beta, can_null, cnt,
-                )
-            }
-            SearchBackendKind::X86V3 => {
-                #[cfg(target_arch = "x86_64")]
-                {
-                    return unsafe {
-                        self.negamax_x86_v3::<NODE_LIMITED, LDSE>(
-                            st, depth, ply, alpha, beta, can_null, cnt,
-                        )
-                    };
-                }
-                #[allow(unreachable_code)]
-                self.negamax_scalar::<NODE_LIMITED, LDSE>(
-                    st, depth, ply, alpha, beta, can_null, cnt,
-                )
-            }
-            SearchBackendKind::Aarch64Simd128 => self
-                .negamax_simd128::<NODE_LIMITED, LDSE>(st, depth, ply, alpha, beta, can_null, cnt),
-            SearchBackendKind::Aarch64Simd256 => self
-                .negamax_simd256::<NODE_LIMITED, LDSE>(st, depth, ply, alpha, beta, can_null, cnt),
-            SearchBackendKind::Aarch64Simd512 => self
-                .negamax_simd512::<NODE_LIMITED, LDSE>(st, depth, ply, alpha, beta, can_null, cnt),
-            _ => self
-                .negamax_scalar::<NODE_LIMITED, LDSE>(st, depth, ply, alpha, beta, can_null, cnt),
-        }
-    }
-
-    #[allow(clippy::too_many_arguments)]
-    pub(super) fn negamax_scalar<const NODE_LIMITED: bool, const LDSE: bool>(
-        &mut self,
-        st: &mut BoardState,
-        depth: i32,
-        ply: usize,
-        alpha: i32,
-        beta: i32,
-        can_null: bool,
-        cnt: &mut u64,
-    ) -> i32 {
         let ember_v2_net = self.ember_v2_net.clone();
         if let Some(net) = ember_v2_net.as_deref() {
             return if st.chess960 {
-                self.negamax_mode_scalar::<true, NODE_LIMITED, LDSE, _>(
-                    st,
-                    depth,
-                    ply,
-                    alpha,
-                    beta,
-                    can_null,
-                    cnt,
-                    EmberV2Eval {
-                        net,
-                        _backend: ScalarNnueBackend,
-                    },
-                )
+                match self.search_backend {
+                    SearchBackendKind::X86Avx512 => {
+                        #[cfg(target_arch = "x86_64")]
+                        {
+                            return unsafe {
+                                self.negamax_mode_x86_avx512::<true, NODE_LIMITED, LDSE, _>(
+                                    st,
+                                    depth,
+                                    ply,
+                                    alpha,
+                                    beta,
+                                    can_null,
+                                    cnt,
+                                    EmberV2Eval {
+                                        net,
+                                        _backend: Avx512NnueBackend,
+                                    },
+                                )
+                            };
+                        }
+                        #[allow(unreachable_code)]
+                        self.negamax_mode_scalar::<true, NODE_LIMITED, LDSE, _>(
+                            st,
+                            depth,
+                            ply,
+                            alpha,
+                            beta,
+                            can_null,
+                            cnt,
+                            EmberV2Eval {
+                                net,
+                                _backend: ScalarNnueBackend,
+                            },
+                        )
+                    }
+                    SearchBackendKind::X86V3 => {
+                        #[cfg(target_arch = "x86_64")]
+                        {
+                            return unsafe {
+                                self.negamax_mode_x86_v3::<true, NODE_LIMITED, LDSE, _>(
+                                    st,
+                                    depth,
+                                    ply,
+                                    alpha,
+                                    beta,
+                                    can_null,
+                                    cnt,
+                                    EmberV2Eval {
+                                        net,
+                                        _backend: SimdNnueBackend,
+                                    },
+                                )
+                            };
+                        }
+                        #[allow(unreachable_code)]
+                        self.negamax_mode_scalar::<true, NODE_LIMITED, LDSE, _>(
+                            st,
+                            depth,
+                            ply,
+                            alpha,
+                            beta,
+                            can_null,
+                            cnt,
+                            EmberV2Eval {
+                                net,
+                                _backend: ScalarNnueBackend,
+                            },
+                        )
+                    }
+                    SearchBackendKind::Aarch64Simd128 => self
+                        .negamax_mode_simd128::<true, NODE_LIMITED, LDSE, _>(
+                            st,
+                            depth,
+                            ply,
+                            alpha,
+                            beta,
+                            can_null,
+                            cnt,
+                            EmberV2Eval {
+                                net,
+                                _backend: Simd128NnueBackend,
+                            },
+                        ),
+                    SearchBackendKind::Aarch64Simd256 => self
+                        .negamax_mode_simd256::<true, NODE_LIMITED, LDSE, _>(
+                            st,
+                            depth,
+                            ply,
+                            alpha,
+                            beta,
+                            can_null,
+                            cnt,
+                            EmberV2Eval {
+                                net,
+                                _backend: SimdNnueBackend,
+                            },
+                        ),
+                    SearchBackendKind::Aarch64Simd512 => self
+                        .negamax_mode_simd512::<true, NODE_LIMITED, LDSE, _>(
+                            st,
+                            depth,
+                            ply,
+                            alpha,
+                            beta,
+                            can_null,
+                            cnt,
+                            EmberV2Eval {
+                                net,
+                                _backend: Simd512NnueBackend,
+                            },
+                        ),
+                    _ => self.negamax_mode_scalar::<true, NODE_LIMITED, LDSE, _>(
+                        st,
+                        depth,
+                        ply,
+                        alpha,
+                        beta,
+                        can_null,
+                        cnt,
+                        EmberV2Eval {
+                            net,
+                            _backend: ScalarNnueBackend,
+                        },
+                    ),
+                }
             } else {
-                self.negamax_mode_scalar::<false, NODE_LIMITED, LDSE, _>(
-                    st,
-                    depth,
-                    ply,
-                    alpha,
-                    beta,
-                    can_null,
-                    cnt,
-                    EmberV2Eval {
-                        net,
-                        _backend: ScalarNnueBackend,
-                    },
-                )
+                match self.search_backend {
+                    SearchBackendKind::X86Avx512 => {
+                        #[cfg(target_arch = "x86_64")]
+                        {
+                            return unsafe {
+                                self.negamax_mode_x86_avx512::<false, NODE_LIMITED, LDSE, _>(
+                                    st,
+                                    depth,
+                                    ply,
+                                    alpha,
+                                    beta,
+                                    can_null,
+                                    cnt,
+                                    EmberV2Eval {
+                                        net,
+                                        _backend: Avx512NnueBackend,
+                                    },
+                                )
+                            };
+                        }
+                        #[allow(unreachable_code)]
+                        self.negamax_mode_scalar::<false, NODE_LIMITED, LDSE, _>(
+                            st,
+                            depth,
+                            ply,
+                            alpha,
+                            beta,
+                            can_null,
+                            cnt,
+                            EmberV2Eval {
+                                net,
+                                _backend: ScalarNnueBackend,
+                            },
+                        )
+                    }
+                    SearchBackendKind::X86V3 => {
+                        #[cfg(target_arch = "x86_64")]
+                        {
+                            return unsafe {
+                                self.negamax_mode_x86_v3::<false, NODE_LIMITED, LDSE, _>(
+                                    st,
+                                    depth,
+                                    ply,
+                                    alpha,
+                                    beta,
+                                    can_null,
+                                    cnt,
+                                    EmberV2Eval {
+                                        net,
+                                        _backend: SimdNnueBackend,
+                                    },
+                                )
+                            };
+                        }
+                        #[allow(unreachable_code)]
+                        self.negamax_mode_scalar::<false, NODE_LIMITED, LDSE, _>(
+                            st,
+                            depth,
+                            ply,
+                            alpha,
+                            beta,
+                            can_null,
+                            cnt,
+                            EmberV2Eval {
+                                net,
+                                _backend: ScalarNnueBackend,
+                            },
+                        )
+                    }
+                    SearchBackendKind::Aarch64Simd128 => self
+                        .negamax_mode_simd128::<false, NODE_LIMITED, LDSE, _>(
+                            st,
+                            depth,
+                            ply,
+                            alpha,
+                            beta,
+                            can_null,
+                            cnt,
+                            EmberV2Eval {
+                                net,
+                                _backend: Simd128NnueBackend,
+                            },
+                        ),
+                    SearchBackendKind::Aarch64Simd256 => self
+                        .negamax_mode_simd256::<false, NODE_LIMITED, LDSE, _>(
+                            st,
+                            depth,
+                            ply,
+                            alpha,
+                            beta,
+                            can_null,
+                            cnt,
+                            EmberV2Eval {
+                                net,
+                                _backend: SimdNnueBackend,
+                            },
+                        ),
+                    SearchBackendKind::Aarch64Simd512 => self
+                        .negamax_mode_simd512::<false, NODE_LIMITED, LDSE, _>(
+                            st,
+                            depth,
+                            ply,
+                            alpha,
+                            beta,
+                            can_null,
+                            cnt,
+                            EmberV2Eval {
+                                net,
+                                _backend: Simd512NnueBackend,
+                            },
+                        ),
+                    _ => self.negamax_mode_scalar::<false, NODE_LIMITED, LDSE, _>(
+                        st,
+                        depth,
+                        ply,
+                        alpha,
+                        beta,
+                        can_null,
+                        cnt,
+                        EmberV2Eval {
+                            net,
+                            _backend: ScalarNnueBackend,
+                        },
+                    ),
+                }
             };
         }
         let nnue_net = self.nnue_net.clone();
         match (st.chess960, nnue_net.as_deref()) {
             (true, Some(net)) => {
                 if net.has_threat_features() {
+                    match self.search_backend {
+                        SearchBackendKind::X86Avx512 => {
+                            #[cfg(target_arch = "x86_64")]
+                            {
+                                return unsafe {
+                                    self.negamax_mode_x86_avx512::<true, NODE_LIMITED, LDSE, _>(
+                                        st,
+                                        depth,
+                                        ply,
+                                        alpha,
+                                        beta,
+                                        can_null,
+                                        cnt,
+                                        ThreatNnueEval {
+                                            net,
+                                            _backend: Avx512NnueBackend,
+                                        },
+                                    )
+                                };
+                            }
+                            #[allow(unreachable_code)]
+                            self.negamax_mode_scalar::<true, NODE_LIMITED, LDSE, _>(
+                                st,
+                                depth,
+                                ply,
+                                alpha,
+                                beta,
+                                can_null,
+                                cnt,
+                                ThreatNnueEval {
+                                    net,
+                                    _backend: ScalarNnueBackend,
+                                },
+                            )
+                        }
+                        SearchBackendKind::X86V3 => {
+                            #[cfg(target_arch = "x86_64")]
+                            {
+                                return unsafe {
+                                    self.negamax_mode_x86_v3::<true, NODE_LIMITED, LDSE, _>(
+                                        st,
+                                        depth,
+                                        ply,
+                                        alpha,
+                                        beta,
+                                        can_null,
+                                        cnt,
+                                        ThreatNnueEval {
+                                            net,
+                                            _backend: SimdNnueBackend,
+                                        },
+                                    )
+                                };
+                            }
+                            #[allow(unreachable_code)]
+                            self.negamax_mode_scalar::<true, NODE_LIMITED, LDSE, _>(
+                                st,
+                                depth,
+                                ply,
+                                alpha,
+                                beta,
+                                can_null,
+                                cnt,
+                                ThreatNnueEval {
+                                    net,
+                                    _backend: ScalarNnueBackend,
+                                },
+                            )
+                        }
+                        SearchBackendKind::Aarch64Simd128 => self
+                            .negamax_mode_simd128::<true, NODE_LIMITED, LDSE, _>(
+                                st,
+                                depth,
+                                ply,
+                                alpha,
+                                beta,
+                                can_null,
+                                cnt,
+                                ThreatNnueEval {
+                                    net,
+                                    _backend: Simd128NnueBackend,
+                                },
+                            ),
+                        SearchBackendKind::Aarch64Simd256 => self
+                            .negamax_mode_simd256::<true, NODE_LIMITED, LDSE, _>(
+                                st,
+                                depth,
+                                ply,
+                                alpha,
+                                beta,
+                                can_null,
+                                cnt,
+                                ThreatNnueEval {
+                                    net,
+                                    _backend: SimdNnueBackend,
+                                },
+                            ),
+                        SearchBackendKind::Aarch64Simd512 => self
+                            .negamax_mode_simd512::<true, NODE_LIMITED, LDSE, _>(
+                                st,
+                                depth,
+                                ply,
+                                alpha,
+                                beta,
+                                can_null,
+                                cnt,
+                                ThreatNnueEval {
+                                    net,
+                                    _backend: Simd512NnueBackend,
+                                },
+                            ),
+                        _ => self.negamax_mode_scalar::<true, NODE_LIMITED, LDSE, _>(
+                            st,
+                            depth,
+                            ply,
+                            alpha,
+                            beta,
+                            can_null,
+                            cnt,
+                            ThreatNnueEval {
+                                net,
+                                _backend: ScalarNnueBackend,
+                            },
+                        ),
+                    }
+                } else {
+                    match self.search_backend {
+                        SearchBackendKind::X86Avx512 => {
+                            #[cfg(target_arch = "x86_64")]
+                            {
+                                return unsafe {
+                                    self.negamax_mode_x86_avx512::<true, NODE_LIMITED, LDSE, _>(
+                                        st,
+                                        depth,
+                                        ply,
+                                        alpha,
+                                        beta,
+                                        can_null,
+                                        cnt,
+                                        NnueEval {
+                                            net,
+                                            _backend: Avx512NnueBackend,
+                                        },
+                                    )
+                                };
+                            }
+                            #[allow(unreachable_code)]
+                            self.negamax_mode_scalar::<true, NODE_LIMITED, LDSE, _>(
+                                st,
+                                depth,
+                                ply,
+                                alpha,
+                                beta,
+                                can_null,
+                                cnt,
+                                NnueEval {
+                                    net,
+                                    _backend: ScalarNnueBackend,
+                                },
+                            )
+                        }
+                        SearchBackendKind::X86V3 => {
+                            #[cfg(target_arch = "x86_64")]
+                            {
+                                return unsafe {
+                                    self.negamax_mode_x86_v3::<true, NODE_LIMITED, LDSE, _>(
+                                        st,
+                                        depth,
+                                        ply,
+                                        alpha,
+                                        beta,
+                                        can_null,
+                                        cnt,
+                                        NnueEval {
+                                            net,
+                                            _backend: SimdNnueBackend,
+                                        },
+                                    )
+                                };
+                            }
+                            #[allow(unreachable_code)]
+                            self.negamax_mode_scalar::<true, NODE_LIMITED, LDSE, _>(
+                                st,
+                                depth,
+                                ply,
+                                alpha,
+                                beta,
+                                can_null,
+                                cnt,
+                                NnueEval {
+                                    net,
+                                    _backend: ScalarNnueBackend,
+                                },
+                            )
+                        }
+                        SearchBackendKind::Aarch64Simd128 => self
+                            .negamax_mode_simd128::<true, NODE_LIMITED, LDSE, _>(
+                                st,
+                                depth,
+                                ply,
+                                alpha,
+                                beta,
+                                can_null,
+                                cnt,
+                                NnueEval {
+                                    net,
+                                    _backend: Simd128NnueBackend,
+                                },
+                            ),
+                        SearchBackendKind::Aarch64Simd256 => self
+                            .negamax_mode_simd256::<true, NODE_LIMITED, LDSE, _>(
+                                st,
+                                depth,
+                                ply,
+                                alpha,
+                                beta,
+                                can_null,
+                                cnt,
+                                NnueEval {
+                                    net,
+                                    _backend: SimdNnueBackend,
+                                },
+                            ),
+                        SearchBackendKind::Aarch64Simd512 => self
+                            .negamax_mode_simd512::<true, NODE_LIMITED, LDSE, _>(
+                                st,
+                                depth,
+                                ply,
+                                alpha,
+                                beta,
+                                can_null,
+                                cnt,
+                                NnueEval {
+                                    net,
+                                    _backend: Simd512NnueBackend,
+                                },
+                            ),
+                        _ => self.negamax_mode_scalar::<true, NODE_LIMITED, LDSE, _>(
+                            st,
+                            depth,
+                            ply,
+                            alpha,
+                            beta,
+                            can_null,
+                            cnt,
+                            NnueEval {
+                                net,
+                                _backend: ScalarNnueBackend,
+                            },
+                        ),
+                    }
+                }
+            }
+            (true, None) => match self.search_backend {
+                SearchBackendKind::X86Avx512 => {
+                    #[cfg(target_arch = "x86_64")]
+                    {
+                        return unsafe {
+                            self.negamax_mode_x86_avx512::<true, NODE_LIMITED, LDSE, _>(
+                                st,
+                                depth,
+                                ply,
+                                alpha,
+                                beta,
+                                can_null,
+                                cnt,
+                                ClassicEval,
+                            )
+                        };
+                    }
+                    #[allow(unreachable_code)]
                     self.negamax_mode_scalar::<true, NODE_LIMITED, LDSE, _>(
                         st,
                         depth,
@@ -2055,12 +2499,26 @@ impl Searcher {
                         beta,
                         can_null,
                         cnt,
-                        ThreatNnueEval {
-                            net,
-                            _backend: ScalarNnueBackend,
-                        },
+                        ClassicEval,
                     )
-                } else {
+                }
+                SearchBackendKind::X86V3 => {
+                    #[cfg(target_arch = "x86_64")]
+                    {
+                        return unsafe {
+                            self.negamax_mode_x86_v3::<true, NODE_LIMITED, LDSE, _>(
+                                st,
+                                depth,
+                                ply,
+                                alpha,
+                                beta,
+                                can_null,
+                                cnt,
+                                ClassicEval,
+                            )
+                        };
+                    }
+                    #[allow(unreachable_code)]
                     self.negamax_mode_scalar::<true, NODE_LIMITED, LDSE, _>(
                         st,
                         depth,
@@ -2069,25 +2527,326 @@ impl Searcher {
                         beta,
                         can_null,
                         cnt,
-                        NnueEval {
-                            net,
-                            _backend: ScalarNnueBackend,
-                        },
+                        ClassicEval,
                     )
                 }
-            }
-            (true, None) => self.negamax_mode_scalar::<true, NODE_LIMITED, LDSE, _>(
-                st,
-                depth,
-                ply,
-                alpha,
-                beta,
-                can_null,
-                cnt,
-                ClassicEval,
-            ),
+                SearchBackendKind::Aarch64Simd128 => self
+                    .negamax_mode_simd128::<true, NODE_LIMITED, LDSE, _>(
+                        st,
+                        depth,
+                        ply,
+                        alpha,
+                        beta,
+                        can_null,
+                        cnt,
+                        ClassicEval,
+                    ),
+                SearchBackendKind::Aarch64Simd256 => self
+                    .negamax_mode_simd256::<true, NODE_LIMITED, LDSE, _>(
+                        st,
+                        depth,
+                        ply,
+                        alpha,
+                        beta,
+                        can_null,
+                        cnt,
+                        ClassicEval,
+                    ),
+                SearchBackendKind::Aarch64Simd512 => self
+                    .negamax_mode_simd512::<true, NODE_LIMITED, LDSE, _>(
+                        st,
+                        depth,
+                        ply,
+                        alpha,
+                        beta,
+                        can_null,
+                        cnt,
+                        ClassicEval,
+                    ),
+                _ => self.negamax_mode_scalar::<true, NODE_LIMITED, LDSE, _>(
+                    st,
+                    depth,
+                    ply,
+                    alpha,
+                    beta,
+                    can_null,
+                    cnt,
+                    ClassicEval,
+                ),
+            },
             (false, Some(net)) => {
                 if net.has_threat_features() {
+                    match self.search_backend {
+                        SearchBackendKind::X86Avx512 => {
+                            #[cfg(target_arch = "x86_64")]
+                            {
+                                return unsafe {
+                                    self.negamax_mode_x86_avx512::<false, NODE_LIMITED, LDSE, _>(
+                                        st,
+                                        depth,
+                                        ply,
+                                        alpha,
+                                        beta,
+                                        can_null,
+                                        cnt,
+                                        ThreatNnueEval {
+                                            net,
+                                            _backend: Avx512NnueBackend,
+                                        },
+                                    )
+                                };
+                            }
+                            #[allow(unreachable_code)]
+                            self.negamax_mode_scalar::<false, NODE_LIMITED, LDSE, _>(
+                                st,
+                                depth,
+                                ply,
+                                alpha,
+                                beta,
+                                can_null,
+                                cnt,
+                                ThreatNnueEval {
+                                    net,
+                                    _backend: ScalarNnueBackend,
+                                },
+                            )
+                        }
+                        SearchBackendKind::X86V3 => {
+                            #[cfg(target_arch = "x86_64")]
+                            {
+                                return unsafe {
+                                    self.negamax_mode_x86_v3::<false, NODE_LIMITED, LDSE, _>(
+                                        st,
+                                        depth,
+                                        ply,
+                                        alpha,
+                                        beta,
+                                        can_null,
+                                        cnt,
+                                        ThreatNnueEval {
+                                            net,
+                                            _backend: SimdNnueBackend,
+                                        },
+                                    )
+                                };
+                            }
+                            #[allow(unreachable_code)]
+                            self.negamax_mode_scalar::<false, NODE_LIMITED, LDSE, _>(
+                                st,
+                                depth,
+                                ply,
+                                alpha,
+                                beta,
+                                can_null,
+                                cnt,
+                                ThreatNnueEval {
+                                    net,
+                                    _backend: ScalarNnueBackend,
+                                },
+                            )
+                        }
+                        SearchBackendKind::Aarch64Simd128 => self
+                            .negamax_mode_simd128::<false, NODE_LIMITED, LDSE, _>(
+                                st,
+                                depth,
+                                ply,
+                                alpha,
+                                beta,
+                                can_null,
+                                cnt,
+                                ThreatNnueEval {
+                                    net,
+                                    _backend: Simd128NnueBackend,
+                                },
+                            ),
+                        SearchBackendKind::Aarch64Simd256 => self
+                            .negamax_mode_simd256::<false, NODE_LIMITED, LDSE, _>(
+                                st,
+                                depth,
+                                ply,
+                                alpha,
+                                beta,
+                                can_null,
+                                cnt,
+                                ThreatNnueEval {
+                                    net,
+                                    _backend: SimdNnueBackend,
+                                },
+                            ),
+                        SearchBackendKind::Aarch64Simd512 => self
+                            .negamax_mode_simd512::<false, NODE_LIMITED, LDSE, _>(
+                                st,
+                                depth,
+                                ply,
+                                alpha,
+                                beta,
+                                can_null,
+                                cnt,
+                                ThreatNnueEval {
+                                    net,
+                                    _backend: Simd512NnueBackend,
+                                },
+                            ),
+                        _ => self.negamax_mode_scalar::<false, NODE_LIMITED, LDSE, _>(
+                            st,
+                            depth,
+                            ply,
+                            alpha,
+                            beta,
+                            can_null,
+                            cnt,
+                            ThreatNnueEval {
+                                net,
+                                _backend: ScalarNnueBackend,
+                            },
+                        ),
+                    }
+                } else {
+                    match self.search_backend {
+                        SearchBackendKind::X86Avx512 => {
+                            #[cfg(target_arch = "x86_64")]
+                            {
+                                return unsafe {
+                                    self.negamax_mode_x86_avx512::<false, NODE_LIMITED, LDSE, _>(
+                                        st,
+                                        depth,
+                                        ply,
+                                        alpha,
+                                        beta,
+                                        can_null,
+                                        cnt,
+                                        NnueEval {
+                                            net,
+                                            _backend: Avx512NnueBackend,
+                                        },
+                                    )
+                                };
+                            }
+                            #[allow(unreachable_code)]
+                            self.negamax_mode_scalar::<false, NODE_LIMITED, LDSE, _>(
+                                st,
+                                depth,
+                                ply,
+                                alpha,
+                                beta,
+                                can_null,
+                                cnt,
+                                NnueEval {
+                                    net,
+                                    _backend: ScalarNnueBackend,
+                                },
+                            )
+                        }
+                        SearchBackendKind::X86V3 => {
+                            #[cfg(target_arch = "x86_64")]
+                            {
+                                return unsafe {
+                                    self.negamax_mode_x86_v3::<false, NODE_LIMITED, LDSE, _>(
+                                        st,
+                                        depth,
+                                        ply,
+                                        alpha,
+                                        beta,
+                                        can_null,
+                                        cnt,
+                                        NnueEval {
+                                            net,
+                                            _backend: SimdNnueBackend,
+                                        },
+                                    )
+                                };
+                            }
+                            #[allow(unreachable_code)]
+                            self.negamax_mode_scalar::<false, NODE_LIMITED, LDSE, _>(
+                                st,
+                                depth,
+                                ply,
+                                alpha,
+                                beta,
+                                can_null,
+                                cnt,
+                                NnueEval {
+                                    net,
+                                    _backend: ScalarNnueBackend,
+                                },
+                            )
+                        }
+                        SearchBackendKind::Aarch64Simd128 => self
+                            .negamax_mode_simd128::<false, NODE_LIMITED, LDSE, _>(
+                                st,
+                                depth,
+                                ply,
+                                alpha,
+                                beta,
+                                can_null,
+                                cnt,
+                                NnueEval {
+                                    net,
+                                    _backend: Simd128NnueBackend,
+                                },
+                            ),
+                        SearchBackendKind::Aarch64Simd256 => self
+                            .negamax_mode_simd256::<false, NODE_LIMITED, LDSE, _>(
+                                st,
+                                depth,
+                                ply,
+                                alpha,
+                                beta,
+                                can_null,
+                                cnt,
+                                NnueEval {
+                                    net,
+                                    _backend: SimdNnueBackend,
+                                },
+                            ),
+                        SearchBackendKind::Aarch64Simd512 => self
+                            .negamax_mode_simd512::<false, NODE_LIMITED, LDSE, _>(
+                                st,
+                                depth,
+                                ply,
+                                alpha,
+                                beta,
+                                can_null,
+                                cnt,
+                                NnueEval {
+                                    net,
+                                    _backend: Simd512NnueBackend,
+                                },
+                            ),
+                        _ => self.negamax_mode_scalar::<false, NODE_LIMITED, LDSE, _>(
+                            st,
+                            depth,
+                            ply,
+                            alpha,
+                            beta,
+                            can_null,
+                            cnt,
+                            NnueEval {
+                                net,
+                                _backend: ScalarNnueBackend,
+                            },
+                        ),
+                    }
+                }
+            }
+            (false, None) => match self.search_backend {
+                SearchBackendKind::X86Avx512 => {
+                    #[cfg(target_arch = "x86_64")]
+                    {
+                        return unsafe {
+                            self.negamax_mode_x86_avx512::<false, NODE_LIMITED, LDSE, _>(
+                                st,
+                                depth,
+                                ply,
+                                alpha,
+                                beta,
+                                can_null,
+                                cnt,
+                                ClassicEval,
+                            )
+                        };
+                    }
+                    #[allow(unreachable_code)]
                     self.negamax_mode_scalar::<false, NODE_LIMITED, LDSE, _>(
                         st,
                         depth,
@@ -2096,12 +2855,26 @@ impl Searcher {
                         beta,
                         can_null,
                         cnt,
-                        ThreatNnueEval {
-                            net,
-                            _backend: ScalarNnueBackend,
-                        },
+                        ClassicEval,
                     )
-                } else {
+                }
+                SearchBackendKind::X86V3 => {
+                    #[cfg(target_arch = "x86_64")]
+                    {
+                        return unsafe {
+                            self.negamax_mode_x86_v3::<false, NODE_LIMITED, LDSE, _>(
+                                st,
+                                depth,
+                                ply,
+                                alpha,
+                                beta,
+                                can_null,
+                                cnt,
+                                ClassicEval,
+                            )
+                        };
+                    }
+                    #[allow(unreachable_code)]
                     self.negamax_mode_scalar::<false, NODE_LIMITED, LDSE, _>(
                         st,
                         depth,
@@ -2110,74 +2883,11 @@ impl Searcher {
                         beta,
                         can_null,
                         cnt,
-                        NnueEval {
-                            net,
-                            _backend: ScalarNnueBackend,
-                        },
+                        ClassicEval,
                     )
                 }
-            }
-            (false, None) => self.negamax_mode_scalar::<false, NODE_LIMITED, LDSE, _>(
-                st,
-                depth,
-                ply,
-                alpha,
-                beta,
-                can_null,
-                cnt,
-                ClassicEval,
-            ),
-        }
-    }
-
-    #[allow(clippy::too_many_arguments)]
-    pub(super) fn negamax_simd128<const NODE_LIMITED: bool, const LDSE: bool>(
-        &mut self,
-        st: &mut BoardState,
-        depth: i32,
-        ply: usize,
-        alpha: i32,
-        beta: i32,
-        can_null: bool,
-        cnt: &mut u64,
-    ) -> i32 {
-        let ember_v2_net = self.ember_v2_net.clone();
-        if let Some(net) = ember_v2_net.as_deref() {
-            return if st.chess960 {
-                self.negamax_mode_simd128::<true, NODE_LIMITED, LDSE, _>(
-                    st,
-                    depth,
-                    ply,
-                    alpha,
-                    beta,
-                    can_null,
-                    cnt,
-                    EmberV2Eval {
-                        net,
-                        _backend: Simd128NnueBackend,
-                    },
-                )
-            } else {
-                self.negamax_mode_simd128::<false, NODE_LIMITED, LDSE, _>(
-                    st,
-                    depth,
-                    ply,
-                    alpha,
-                    beta,
-                    can_null,
-                    cnt,
-                    EmberV2Eval {
-                        net,
-                        _backend: Simd128NnueBackend,
-                    },
-                )
-            };
-        }
-        let nnue_net = self.nnue_net.clone();
-        match (st.chess960, nnue_net.as_deref()) {
-            (true, Some(net)) => {
-                if net.has_threat_features() {
-                    self.negamax_mode_simd128::<true, NODE_LIMITED, LDSE, _>(
+                SearchBackendKind::Aarch64Simd128 => self
+                    .negamax_mode_simd128::<false, NODE_LIMITED, LDSE, _>(
                         st,
                         depth,
                         ply,
@@ -2185,13 +2895,10 @@ impl Searcher {
                         beta,
                         can_null,
                         cnt,
-                        ThreatNnueEval {
-                            net,
-                            _backend: Simd128NnueBackend,
-                        },
-                    )
-                } else {
-                    self.negamax_mode_simd128::<true, NODE_LIMITED, LDSE, _>(
+                        ClassicEval,
+                    ),
+                SearchBackendKind::Aarch64Simd256 => self
+                    .negamax_mode_simd256::<false, NODE_LIMITED, LDSE, _>(
                         st,
                         depth,
                         ply,
@@ -2199,26 +2906,10 @@ impl Searcher {
                         beta,
                         can_null,
                         cnt,
-                        NnueEval {
-                            net,
-                            _backend: Simd128NnueBackend,
-                        },
-                    )
-                }
-            }
-            (true, None) => self.negamax_mode_simd128::<true, NODE_LIMITED, LDSE, _>(
-                st,
-                depth,
-                ply,
-                alpha,
-                beta,
-                can_null,
-                cnt,
-                ClassicEval,
-            ),
-            (false, Some(net)) => {
-                if net.has_threat_features() {
-                    self.negamax_mode_simd128::<false, NODE_LIMITED, LDSE, _>(
+                        ClassicEval,
+                    ),
+                SearchBackendKind::Aarch64Simd512 => self
+                    .negamax_mode_simd512::<false, NODE_LIMITED, LDSE, _>(
                         st,
                         depth,
                         ply,
@@ -2226,380 +2917,9 @@ impl Searcher {
                         beta,
                         can_null,
                         cnt,
-                        ThreatNnueEval {
-                            net,
-                            _backend: Simd128NnueBackend,
-                        },
-                    )
-                } else {
-                    self.negamax_mode_simd128::<false, NODE_LIMITED, LDSE, _>(
-                        st,
-                        depth,
-                        ply,
-                        alpha,
-                        beta,
-                        can_null,
-                        cnt,
-                        NnueEval {
-                            net,
-                            _backend: Simd128NnueBackend,
-                        },
-                    )
-                }
-            }
-            (false, None) => self.negamax_mode_simd128::<false, NODE_LIMITED, LDSE, _>(
-                st,
-                depth,
-                ply,
-                alpha,
-                beta,
-                can_null,
-                cnt,
-                ClassicEval,
-            ),
-        }
-    }
-
-    #[allow(clippy::too_many_arguments)]
-    pub(super) fn negamax_simd256<const NODE_LIMITED: bool, const LDSE: bool>(
-        &mut self,
-        st: &mut BoardState,
-        depth: i32,
-        ply: usize,
-        alpha: i32,
-        beta: i32,
-        can_null: bool,
-        cnt: &mut u64,
-    ) -> i32 {
-        let ember_v2_net = self.ember_v2_net.clone();
-        if let Some(net) = ember_v2_net.as_deref() {
-            return if st.chess960 {
-                self.negamax_mode_simd256::<true, NODE_LIMITED, LDSE, _>(
-                    st,
-                    depth,
-                    ply,
-                    alpha,
-                    beta,
-                    can_null,
-                    cnt,
-                    EmberV2Eval {
-                        net,
-                        _backend: SimdNnueBackend,
-                    },
-                )
-            } else {
-                self.negamax_mode_simd256::<false, NODE_LIMITED, LDSE, _>(
-                    st,
-                    depth,
-                    ply,
-                    alpha,
-                    beta,
-                    can_null,
-                    cnt,
-                    EmberV2Eval {
-                        net,
-                        _backend: SimdNnueBackend,
-                    },
-                )
-            };
-        }
-        let nnue_net = self.nnue_net.clone();
-        match (st.chess960, nnue_net.as_deref()) {
-            (true, Some(net)) => {
-                if net.has_threat_features() {
-                    self.negamax_mode_simd256::<true, NODE_LIMITED, LDSE, _>(
-                        st,
-                        depth,
-                        ply,
-                        alpha,
-                        beta,
-                        can_null,
-                        cnt,
-                        ThreatNnueEval {
-                            net,
-                            _backend: SimdNnueBackend,
-                        },
-                    )
-                } else {
-                    self.negamax_mode_simd256::<true, NODE_LIMITED, LDSE, _>(
-                        st,
-                        depth,
-                        ply,
-                        alpha,
-                        beta,
-                        can_null,
-                        cnt,
-                        NnueEval {
-                            net,
-                            _backend: SimdNnueBackend,
-                        },
-                    )
-                }
-            }
-            (true, None) => self.negamax_mode_simd256::<true, NODE_LIMITED, LDSE, _>(
-                st,
-                depth,
-                ply,
-                alpha,
-                beta,
-                can_null,
-                cnt,
-                ClassicEval,
-            ),
-            (false, Some(net)) => {
-                if net.has_threat_features() {
-                    self.negamax_mode_simd256::<false, NODE_LIMITED, LDSE, _>(
-                        st,
-                        depth,
-                        ply,
-                        alpha,
-                        beta,
-                        can_null,
-                        cnt,
-                        ThreatNnueEval {
-                            net,
-                            _backend: SimdNnueBackend,
-                        },
-                    )
-                } else {
-                    self.negamax_mode_simd256::<false, NODE_LIMITED, LDSE, _>(
-                        st,
-                        depth,
-                        ply,
-                        alpha,
-                        beta,
-                        can_null,
-                        cnt,
-                        NnueEval {
-                            net,
-                            _backend: SimdNnueBackend,
-                        },
-                    )
-                }
-            }
-            (false, None) => self.negamax_mode_simd256::<false, NODE_LIMITED, LDSE, _>(
-                st,
-                depth,
-                ply,
-                alpha,
-                beta,
-                can_null,
-                cnt,
-                ClassicEval,
-            ),
-        }
-    }
-
-    #[allow(clippy::too_many_arguments)]
-    pub(super) fn negamax_simd512<const NODE_LIMITED: bool, const LDSE: bool>(
-        &mut self,
-        st: &mut BoardState,
-        depth: i32,
-        ply: usize,
-        alpha: i32,
-        beta: i32,
-        can_null: bool,
-        cnt: &mut u64,
-    ) -> i32 {
-        let ember_v2_net = self.ember_v2_net.clone();
-        if let Some(net) = ember_v2_net.as_deref() {
-            return if st.chess960 {
-                self.negamax_mode_simd512::<true, NODE_LIMITED, LDSE, _>(
-                    st,
-                    depth,
-                    ply,
-                    alpha,
-                    beta,
-                    can_null,
-                    cnt,
-                    EmberV2Eval {
-                        net,
-                        _backend: Simd512NnueBackend,
-                    },
-                )
-            } else {
-                self.negamax_mode_simd512::<false, NODE_LIMITED, LDSE, _>(
-                    st,
-                    depth,
-                    ply,
-                    alpha,
-                    beta,
-                    can_null,
-                    cnt,
-                    EmberV2Eval {
-                        net,
-                        _backend: Simd512NnueBackend,
-                    },
-                )
-            };
-        }
-        let nnue_net = self.nnue_net.clone();
-        match (st.chess960, nnue_net.as_deref()) {
-            (true, Some(net)) => {
-                if net.has_threat_features() {
-                    self.negamax_mode_simd512::<true, NODE_LIMITED, LDSE, _>(
-                        st,
-                        depth,
-                        ply,
-                        alpha,
-                        beta,
-                        can_null,
-                        cnt,
-                        ThreatNnueEval {
-                            net,
-                            _backend: Simd512NnueBackend,
-                        },
-                    )
-                } else {
-                    self.negamax_mode_simd512::<true, NODE_LIMITED, LDSE, _>(
-                        st,
-                        depth,
-                        ply,
-                        alpha,
-                        beta,
-                        can_null,
-                        cnt,
-                        NnueEval {
-                            net,
-                            _backend: Simd512NnueBackend,
-                        },
-                    )
-                }
-            }
-            (true, None) => self.negamax_mode_simd512::<true, NODE_LIMITED, LDSE, _>(
-                st,
-                depth,
-                ply,
-                alpha,
-                beta,
-                can_null,
-                cnt,
-                ClassicEval,
-            ),
-            (false, Some(net)) => {
-                if net.has_threat_features() {
-                    self.negamax_mode_simd512::<false, NODE_LIMITED, LDSE, _>(
-                        st,
-                        depth,
-                        ply,
-                        alpha,
-                        beta,
-                        can_null,
-                        cnt,
-                        ThreatNnueEval {
-                            net,
-                            _backend: Simd512NnueBackend,
-                        },
-                    )
-                } else {
-                    self.negamax_mode_simd512::<false, NODE_LIMITED, LDSE, _>(
-                        st,
-                        depth,
-                        ply,
-                        alpha,
-                        beta,
-                        can_null,
-                        cnt,
-                        NnueEval {
-                            net,
-                            _backend: Simd512NnueBackend,
-                        },
-                    )
-                }
-            }
-            (false, None) => self.negamax_mode_simd512::<false, NODE_LIMITED, LDSE, _>(
-                st,
-                depth,
-                ply,
-                alpha,
-                beta,
-                can_null,
-                cnt,
-                ClassicEval,
-            ),
-        }
-    }
-
-    #[cfg(target_arch = "x86_64")]
-    #[target_feature(enable = "avx,avx2,bmi1,bmi2,fma,lzcnt,popcnt")]
-    #[allow(clippy::too_many_arguments)]
-    pub(super) unsafe fn negamax_x86_v3<const NODE_LIMITED: bool, const LDSE: bool>(
-        &mut self,
-        st: &mut BoardState,
-        depth: i32,
-        ply: usize,
-        alpha: i32,
-        beta: i32,
-        can_null: bool,
-        cnt: &mut u64,
-    ) -> i32 {
-        let ember_v2_net = self.ember_v2_net.clone();
-        let nnue_net = self.nnue_net.clone();
-        unsafe {
-            if let Some(net) = ember_v2_net.as_deref() {
-                return if st.chess960 {
-                    self.negamax_mode_x86_v3::<true, NODE_LIMITED, LDSE, _>(
-                        st,
-                        depth,
-                        ply,
-                        alpha,
-                        beta,
-                        can_null,
-                        cnt,
-                        EmberV2Eval {
-                            net,
-                            _backend: SimdNnueBackend,
-                        },
-                    )
-                } else {
-                    self.negamax_mode_x86_v3::<false, NODE_LIMITED, LDSE, _>(
-                        st,
-                        depth,
-                        ply,
-                        alpha,
-                        beta,
-                        can_null,
-                        cnt,
-                        EmberV2Eval {
-                            net,
-                            _backend: SimdNnueBackend,
-                        },
-                    )
-                };
-            }
-            match (st.chess960, nnue_net.as_deref()) {
-                (true, Some(net)) => {
-                    if net.has_threat_features() {
-                        self.negamax_mode_x86_v3::<true, NODE_LIMITED, LDSE, _>(
-                            st,
-                            depth,
-                            ply,
-                            alpha,
-                            beta,
-                            can_null,
-                            cnt,
-                            ThreatNnueEval {
-                                net,
-                                _backend: SimdNnueBackend,
-                            },
-                        )
-                    } else {
-                        self.negamax_mode_x86_v3::<true, NODE_LIMITED, LDSE, _>(
-                            st,
-                            depth,
-                            ply,
-                            alpha,
-                            beta,
-                            can_null,
-                            cnt,
-                            NnueEval {
-                                net,
-                                _backend: SimdNnueBackend,
-                            },
-                        )
-                    }
-                }
-                (true, None) => self.negamax_mode_x86_v3::<true, NODE_LIMITED, LDSE, _>(
+                        ClassicEval,
+                    ),
+                _ => self.negamax_mode_scalar::<false, NODE_LIMITED, LDSE, _>(
                     st,
                     depth,
                     ply,
@@ -2609,184 +2929,7 @@ impl Searcher {
                     cnt,
                     ClassicEval,
                 ),
-                (false, Some(net)) => {
-                    if net.has_threat_features() {
-                        self.negamax_mode_x86_v3::<false, NODE_LIMITED, LDSE, _>(
-                            st,
-                            depth,
-                            ply,
-                            alpha,
-                            beta,
-                            can_null,
-                            cnt,
-                            ThreatNnueEval {
-                                net,
-                                _backend: SimdNnueBackend,
-                            },
-                        )
-                    } else {
-                        self.negamax_mode_x86_v3::<false, NODE_LIMITED, LDSE, _>(
-                            st,
-                            depth,
-                            ply,
-                            alpha,
-                            beta,
-                            can_null,
-                            cnt,
-                            NnueEval {
-                                net,
-                                _backend: SimdNnueBackend,
-                            },
-                        )
-                    }
-                }
-                (false, None) => self.negamax_mode_x86_v3::<false, NODE_LIMITED, LDSE, _>(
-                    st,
-                    depth,
-                    ply,
-                    alpha,
-                    beta,
-                    can_null,
-                    cnt,
-                    ClassicEval,
-                ),
-            }
-        }
-    }
-
-    #[cfg(target_arch = "x86_64")]
-    #[target_feature(
-        enable = "avx,avx2,avx512f,avx512bw,avx512dq,avx512vl,bmi1,bmi2,fma,lzcnt,popcnt"
-    )]
-    #[allow(clippy::too_many_arguments)]
-    pub(super) unsafe fn negamax_x86_avx512<const NODE_LIMITED: bool, const LDSE: bool>(
-        &mut self,
-        st: &mut BoardState,
-        depth: i32,
-        ply: usize,
-        alpha: i32,
-        beta: i32,
-        can_null: bool,
-        cnt: &mut u64,
-    ) -> i32 {
-        let ember_v2_net = self.ember_v2_net.clone();
-        let nnue_net = self.nnue_net.clone();
-        unsafe {
-            if let Some(net) = ember_v2_net.as_deref() {
-                return if st.chess960 {
-                    self.negamax_mode_x86_avx512::<true, NODE_LIMITED, LDSE, _>(
-                        st,
-                        depth,
-                        ply,
-                        alpha,
-                        beta,
-                        can_null,
-                        cnt,
-                        EmberV2Eval {
-                            net,
-                            _backend: Avx512NnueBackend,
-                        },
-                    )
-                } else {
-                    self.negamax_mode_x86_avx512::<false, NODE_LIMITED, LDSE, _>(
-                        st,
-                        depth,
-                        ply,
-                        alpha,
-                        beta,
-                        can_null,
-                        cnt,
-                        EmberV2Eval {
-                            net,
-                            _backend: Avx512NnueBackend,
-                        },
-                    )
-                };
-            }
-            match (st.chess960, nnue_net.as_deref()) {
-                (true, Some(net)) => {
-                    if net.has_threat_features() {
-                        self.negamax_mode_x86_avx512::<true, NODE_LIMITED, LDSE, _>(
-                            st,
-                            depth,
-                            ply,
-                            alpha,
-                            beta,
-                            can_null,
-                            cnt,
-                            ThreatNnueEval {
-                                net,
-                                _backend: Avx512NnueBackend,
-                            },
-                        )
-                    } else {
-                        self.negamax_mode_x86_avx512::<true, NODE_LIMITED, LDSE, _>(
-                            st,
-                            depth,
-                            ply,
-                            alpha,
-                            beta,
-                            can_null,
-                            cnt,
-                            NnueEval {
-                                net,
-                                _backend: Avx512NnueBackend,
-                            },
-                        )
-                    }
-                }
-                (true, None) => self.negamax_mode_x86_avx512::<true, NODE_LIMITED, LDSE, _>(
-                    st,
-                    depth,
-                    ply,
-                    alpha,
-                    beta,
-                    can_null,
-                    cnt,
-                    ClassicEval,
-                ),
-                (false, Some(net)) => {
-                    if net.has_threat_features() {
-                        self.negamax_mode_x86_avx512::<false, NODE_LIMITED, LDSE, _>(
-                            st,
-                            depth,
-                            ply,
-                            alpha,
-                            beta,
-                            can_null,
-                            cnt,
-                            ThreatNnueEval {
-                                net,
-                                _backend: Avx512NnueBackend,
-                            },
-                        )
-                    } else {
-                        self.negamax_mode_x86_avx512::<false, NODE_LIMITED, LDSE, _>(
-                            st,
-                            depth,
-                            ply,
-                            alpha,
-                            beta,
-                            can_null,
-                            cnt,
-                            NnueEval {
-                                net,
-                                _backend: Avx512NnueBackend,
-                            },
-                        )
-                    }
-                }
-                (false, None) => self.negamax_mode_x86_avx512::<false, NODE_LIMITED, LDSE, _>(
-                    st,
-                    depth,
-                    ply,
-                    alpha,
-                    beta,
-                    can_null,
-                    cnt,
-                    ClassicEval,
-                ),
-            }
+            },
         }
     }
 

@@ -483,6 +483,7 @@ impl Searcher {
     }
 
     #[inline(always)]
+    #[allow(clippy::too_many_arguments)]
     pub(super) fn qsearch_mode_common<
         const CHESS960: bool,
         const NODE_LIMITED: bool,
