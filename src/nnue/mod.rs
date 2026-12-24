@@ -32,6 +32,7 @@ mod ember_v2_infer;
 mod ember_v2_net;
 mod features;
 mod loader;
+mod simd;
 #[cfg(target_arch = "x86_64")]
 pub(crate) use self::backend::Avx512NnueBackend;
 pub(crate) use self::backend::{
@@ -46,6 +47,7 @@ pub use self::features::{
     compute_king_buckets, threat_feature_count, KbLayout, NNUEThreatAccumulator,
 };
 use self::features::{halfka_idx, output_bucket};
+pub(crate) use self::simd::*;
 
 const COMPACT_ZERO_ROW: u16 = u16::MAX;
 

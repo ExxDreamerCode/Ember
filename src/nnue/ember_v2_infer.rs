@@ -514,79 +514,6 @@ fn flush_row_ops<B: EmberV2Backend>(
     threat_ops.clear();
 }
 
-#[cfg(target_arch = "x86_64")]
-#[target_feature(enable = "avx,avx2,bmi1,bmi2,fma,lzcnt,popcnt")]
-unsafe fn apply_row_ops_x86_v3(
-    accumulator: &mut [i16; HIDDEN_SIZE],
-    psq_ops: &[u32],
-    threat_ops: &[u32],
-    net: &EmberV2Data,
-) {
-    use std::arch::x86_64::*;
-
-    const LANES: usize = 16;
-    const VECTORS: usize = 4;
-    const BLOCK: usize = LANES * VECTORS;
-
-    let psq_rows = net.psq_weights.as_ptr();
-    let threat_rows = net.threat_weights.as_ptr();
-    let accumulator_ptr = accumulator.as_mut_ptr();
-
-    let mut block = 0usize;
-    while block < HIDDEN_SIZE {
-        let mut lanes = [
-            _mm256_loadu_si256(accumulator_ptr.add(block).cast::<__m256i>()),
-            _mm256_loadu_si256(accumulator_ptr.add(block + 16).cast::<__m256i>()),
-            _mm256_loadu_si256(accumulator_ptr.add(block + 32).cast::<__m256i>()),
-            _mm256_loadu_si256(accumulator_ptr.add(block + 48).cast::<__m256i>()),
-        ];
-
-        for &op in psq_ops {
-            let row = psq_rows.add(((op & !PSQ_REMOVE_BIT) as usize) * HIDDEN_SIZE + block);
-            if op & PSQ_REMOVE_BIT != 0 {
-                for (slot, lane) in lanes.iter_mut().enumerate() {
-                    let value = _mm256_loadu_si256(row.add(slot * LANES).cast::<__m256i>());
-                    *lane = _mm256_sub_epi16(*lane, value);
-                }
-            } else {
-                for (slot, lane) in lanes.iter_mut().enumerate() {
-                    let value = _mm256_loadu_si256(row.add(slot * LANES).cast::<__m256i>());
-                    *lane = _mm256_add_epi16(*lane, value);
-                }
-            }
-        }
-
-        for &op in threat_ops {
-            let row = threat_rows.add(((op & !THREAT_REMOVE_BIT) as usize) * HIDDEN_SIZE + block);
-            let low = _mm256_loadu_si256(row.cast::<__m256i>());
-            let high = _mm256_loadu_si256(row.add(32).cast::<__m256i>());
-            let widened = [
-                _mm256_cvtepi8_epi16(_mm256_castsi256_si128(low)),
-                _mm256_cvtepi8_epi16(_mm256_extracti128_si256(low, 1)),
-                _mm256_cvtepi8_epi16(_mm256_castsi256_si128(high)),
-                _mm256_cvtepi8_epi16(_mm256_extracti128_si256(high, 1)),
-            ];
-            if op & THREAT_REMOVE_BIT != 0 {
-                for (slot, lane) in lanes.iter_mut().enumerate() {
-                    *lane = _mm256_sub_epi16(*lane, widened[slot]);
-                }
-            } else {
-                for (slot, lane) in lanes.iter_mut().enumerate() {
-                    *lane = _mm256_add_epi16(*lane, widened[slot]);
-                }
-            }
-        }
-
-        for (slot, lane) in lanes.iter().enumerate() {
-            _mm256_storeu_si256(
-                accumulator_ptr.add(block + slot * LANES).cast::<__m256i>(),
-                *lane,
-            );
-        }
-        block += BLOCK;
-    }
-}
-
 fn diff_threat_rows<B: EmberV2Backend>(
     accumulator: &mut EmberV2Accumulator,
     parent: &EmberV2Accumulator,
@@ -1373,7 +1300,7 @@ macro_rules! define_simd_v2_kernels {
                 let row_values = <$i8_vector>::from_array(*row_chunk).cast::<i16>();
                 *accumulator_chunk = (accumulator_values + row_values).to_array();
             }
-            crate::simd::scalar_add_i8_row(accumulator_tail, row_tail);
+            super::simd::scalar_add_i8_row(accumulator_tail, row_tail);
         }
 
         #[inline(always)]
@@ -1386,7 +1313,7 @@ macro_rules! define_simd_v2_kernels {
                 let row_values = <$i8_vector>::from_array(*row_chunk).cast::<i16>();
                 *accumulator_chunk = (accumulator_values - row_values).to_array();
             }
-            crate::simd::scalar_sub_i8_row(accumulator_tail, row_tail);
+            super::simd::scalar_sub_i8_row(accumulator_tail, row_tail);
         }
 
         #[allow(dead_code)]
@@ -1783,12 +1710,12 @@ unsafe fn fc0_forward_x86_avx512(
 impl EmberV2Backend for ScalarNnueBackend {
     #[inline(always)]
     fn add_i8_row(accumulator: &mut [i16], row: &[i8]) {
-        crate::simd::scalar_add_i8_row(accumulator, row);
+        super::simd::scalar_add_i8_row(accumulator, row);
     }
 
     #[inline(always)]
     fn sub_i8_row(accumulator: &mut [i16], row: &[i8]) {
-        crate::simd::scalar_sub_i8_row(accumulator, row);
+        super::simd::scalar_sub_i8_row(accumulator, row);
     }
 
     #[inline(always)]
@@ -1931,7 +1858,7 @@ impl EmberV2Backend for SimdNnueBackend {
         threat_ops: &[u32],
         net: &EmberV2Data,
     ) {
-        unsafe { apply_row_ops_x86_v3(accumulator, psq_ops, threat_ops, net) }
+        unsafe { super::simd::apply_row_ops_x86_v3(accumulator, psq_ops, threat_ops, net) }
     }
 }
 
@@ -2932,7 +2859,7 @@ mod tests {
             *value = (index as i16 % 401) - 200;
         }
         let mut expected_accumulator = row_accumulator;
-        crate::simd::scalar_add_i8_row(&mut expected_accumulator, &row);
+        crate::nnue::simd::scalar_add_i8_row(&mut expected_accumulator, &row);
         let mut actual_accumulator = row_accumulator;
         B::add_i8_row(&mut actual_accumulator, &row);
         assert_eq!(actual_accumulator, expected_accumulator);
