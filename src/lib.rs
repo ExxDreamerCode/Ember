@@ -15,6 +15,7 @@ pub mod search;
 pub mod trace;
 pub mod tt;
 pub mod tune;
+pub mod uci;
 pub mod zobrist;
 
 pub mod nnue;
