@@ -33,7 +33,7 @@ pub(super) struct LazySmpRootContext {
     pub(super) rep_stack: Vec<u64>,
     pub(super) rep_stack_len: usize,
     pub(super) nnue_net: Option<Arc<NNUENet>>,
-    pub(super) ember_v2_net: Option<Arc<EmberV2Data>>,
+    pub(super) v2_net: Option<Arc<EmberV2Data>>,
     pub(super) search_backend: SearchBackendKind,
     pub(super) syzygy: SyzygyTables,
     pub(super) tt_mb: usize,
@@ -47,7 +47,7 @@ impl LazySmpRootContext {
             rep_stack: searcher.rep_stack.clone(),
             rep_stack_len: searcher.rep_stack_len,
             nnue_net: searcher.nnue_net.clone(),
-            ember_v2_net: searcher.ember_v2_net.clone(),
+            v2_net: searcher.v2_net.clone(),
             search_backend: searcher.search_backend,
             syzygy: searcher.syzygy.clone(),
             tt_mb: searcher.tt_mb,
@@ -88,7 +88,7 @@ impl LazySmpRootContext {
             searcher.nnue_stack.clear();
         }
         searcher.nnue_net = self.nnue_net.clone();
-        searcher.ember_v2_net = self.ember_v2_net.clone();
+        searcher.v2_net = self.v2_net.clone();
         searcher.init_nnue_stack(st);
     }
 }
@@ -881,7 +881,7 @@ mod tests {
     fn lazy_smp_warm_context_refreshes_nonlearning_state() {
         crate::evaluate::init_embedded_nnue().unwrap();
         let (st, mut parent) = root();
-        assert!(parent.ember_v2_net.is_some());
+        assert!(parent.v2_net.is_some());
         parent.rep_stack = vec![11, 22, 33];
         parent.rep_stack_len = 3;
         parent.tt_mb = 1;
@@ -892,7 +892,7 @@ mod tests {
         worker.rep_stack = vec![99];
         worker.rep_stack_len = 1;
         worker.nnue_net = None;
-        worker.ember_v2_net = None;
+        worker.v2_net = None;
         worker.stopped = Arc::new(AtomicBool::new(true));
         seed(&mut worker, 3_200);
         context.prepare_worker(
@@ -912,15 +912,15 @@ mod tests {
         assert!(Arc::ptr_eq(&worker.shared_tt, &parent.shared_tt));
         assert_eq!(worker.syzygy.is_loaded(), parent.syzygy.is_loaded());
         assert_eq!(worker.nnue_net.is_some(), parent.nnue_net.is_some());
-        if let Some(net) = parent.ember_v2_net.as_ref() {
-            assert!(Arc::ptr_eq(worker.ember_v2_net.as_ref().unwrap(), net));
+        if let Some(net) = parent.v2_net.as_ref() {
+            assert!(Arc::ptr_eq(worker.v2_net.as_ref().unwrap(), net));
             assert!(!worker.ember_v2_stack.is_empty());
         }
         assert_eq!(worker.history[12][28], 2_600);
         assert_eq!(worker.corr_hist[123], 320);
 
         // A later warm dispatch must also remove a previously installed network.
-        parent.ember_v2_net = None;
+        parent.v2_net = None;
         parent.nnue_net = None;
         LazySmpRootContext::from_searcher(&parent, false).prepare_worker(
             &mut worker,
@@ -929,7 +929,7 @@ mod tests {
             &st,
             false,
         );
-        assert!(worker.ember_v2_net.is_none());
+        assert!(worker.v2_net.is_none());
         assert!(worker.ember_v2_stack.is_empty());
         assert!(worker.nnue_net.is_none());
     }

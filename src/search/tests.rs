@@ -158,7 +158,7 @@ fn classic_qsearch_searcher() -> Searcher {
     tune::reset();
     let mut searcher = Searcher::new(Arc::new(SharedTT::new(1)), Arc::new(AtomicBool::new(false)));
     searcher.nnue_net = None;
-    searcher.ember_v2_net = None;
+    searcher.v2_net = None;
     #[cfg(feature = "search-debug")]
     {
         searcher.debug.disable_qsearch_check_cap = false;
@@ -1483,7 +1483,7 @@ fn singular_ladder_limits_verification_work() {
         let tt = Arc::new(SharedTT::new(1));
         let mut searcher = Searcher::new(Arc::clone(&tt), Arc::new(AtomicBool::new(false)));
         searcher.nnue_net = None;
-        searcher.ember_v2_net = None;
+        searcher.v2_net = None;
         searcher.debug.enable_singular_extensions = true;
         tt.store_with_pv(st.hash, 23, score_to_tt(300, 1), TT_EXACT, Some(mv), true);
         tt.store(child.hash, 64, score_to_tt(-400, 2), TT_EXACT, None);
@@ -1527,7 +1527,7 @@ fn singular_ladder_respects_alternatives_and_path_budget() {
         let tt = Arc::new(SharedTT::new(1));
         let mut searcher = Searcher::new(Arc::clone(&tt), Arc::new(AtomicBool::new(false)));
         searcher.nnue_net = None;
-        searcher.ember_v2_net = None;
+        searcher.v2_net = None;
         searcher.debug.enable_singular_extensions = true;
         searcher.singular_extensions_used[1] = used;
         tt.store_with_pv(
@@ -1608,7 +1608,7 @@ fn singular_ladder_restores_state_after_interrupted_probe() {
         let tt = Arc::new(SharedTT::new(1));
         let mut searcher = Searcher::new(Arc::clone(&tt), Arc::new(AtomicBool::new(false)));
         searcher.nnue_net = None;
-        searcher.ember_v2_net = None;
+        searcher.v2_net = None;
         searcher.debug.enable_singular_extensions = true;
         searcher.set_node_limit(Some(limit));
         if expected_max_ply == 2 {
@@ -2402,7 +2402,7 @@ fn profiling_separates_scoring_see_from_quiescence_see() {
     let mut st = state_from_fen("4k3/8/8/3pP3/8/8/8/4K3 w - d6 0 1");
     let mut searcher = Searcher::new(Arc::new(SharedTT::new(1)), Arc::new(AtomicBool::new(false)));
     searcher.nnue_net = None;
-    searcher.ember_v2_net = None;
+    searcher.v2_net = None;
     let mut nodes = 0;
     searcher.qsearch(&mut st, -INF, INF, QS_DEPTH, &mut nodes, 0);
     assert_eq!(searcher.perf.see_calls.load(Ordering::Relaxed), 1);
@@ -2701,7 +2701,7 @@ fn perf_counter_report() {
 fn correction_history_searcher(v2: bool) -> Searcher {
     let mut searcher = Searcher::new(Arc::new(SharedTT::new(1)), Arc::new(AtomicBool::new(false)));
     searcher.nnue_net = None;
-    searcher.ember_v2_net = if v2 {
+    searcher.v2_net = if v2 {
         crate::evaluate::init_embedded_nnue().expect("embedded NNUE should load");
         Some(crate::evaluate::current_ember_v2().expect("embedded V2 network"))
     } else {
@@ -2919,7 +2919,7 @@ fn correction_history_cached_update_matches_fresh_arithmetic_and_modes() {
 fn correction_eval_static(searcher: &Searcher, st: &BoardState, v2: bool, chess960: bool) -> i32 {
     if v2 {
         let net = searcher
-            .ember_v2_net
+            .v2_net
             .as_deref()
             .expect("v2 correction test requires the embedded network");
         if chess960 {
@@ -3799,7 +3799,7 @@ fn negamax_updates_continuation_history_on_beta_cutoff() {
     let st = state_from_fen("r3k2r/pppq1ppp/2npbn2/2b1p3/2B1P3/2NPBN2/PPPQ1PPP/R3K2R w KQkq - 0 1");
     let mut searcher = Searcher::new(Arc::new(SharedTT::new(1)), Arc::new(AtomicBool::new(false)));
     searcher.nnue_net = None;
-    searcher.ember_v2_net = None;
+    searcher.v2_net = None;
     searcher.prepare_for_search();
     let mut nodes = 0;
     searcher.negamax(&mut st.clone(), 4, 0, -INF, INF, true, &mut nodes);

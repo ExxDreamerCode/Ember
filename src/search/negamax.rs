@@ -1959,8 +1959,8 @@ impl Searcher {
         can_null: bool,
         cnt: &mut u64,
     ) -> i32 {
-        let ember_v2_net = self.ember_v2_net.clone();
-        if let Some(net) = ember_v2_net.as_deref() {
+        let v2_net = self.v2_net.clone();
+        if let Some(net) = v2_net.as_deref() {
             return if st.chess960 {
                 match self.search_backend {
                     SearchBackendKind::X86Avx512 => {

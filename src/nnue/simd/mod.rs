@@ -43,9 +43,12 @@ pub(crate) use x86_v3::{
 pub(crate) const QA: i32 = 255;
 pub(crate) const FT_SHIFT: i32 = 9;
 
-// Ember V2 network constants shared with SIMD kernels.
+// Ember V2 network constants shared with SIMD kernels (x86_64 only).
+#[cfg(target_arch = "x86_64")]
 pub(crate) const V2_HIDDEN_SIZE: usize = 1024;
+#[cfg(target_arch = "x86_64")]
 pub(crate) const V2_PSQ_REMOVE_BIT: u32 = 1 << 31;
+#[cfg(target_arch = "x86_64")]
 pub(crate) const V2_THREAT_REMOVE_BIT: u32 = 1 << 31;
 
 pub(crate) const I16_LANES_128: usize = 8;

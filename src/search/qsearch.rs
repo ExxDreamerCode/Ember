@@ -363,8 +363,8 @@ impl Searcher {
         cnt: &mut u64,
         ply: usize,
     ) -> i32 {
-        let ember_v2_net = self.ember_v2_net.clone();
-        if let Some(net) = ember_v2_net.as_deref() {
+        let v2_net = self.v2_net.clone();
+        if let Some(net) = v2_net.as_deref() {
             return if st.chess960 {
                 self.qsearch_mode_common::<true, false, _>(
                     st,

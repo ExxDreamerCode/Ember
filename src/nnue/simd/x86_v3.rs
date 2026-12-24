@@ -273,7 +273,7 @@ pub(crate) unsafe fn apply_row_ops_x86_v3(
     accumulator: &mut [i16; super::V2_HIDDEN_SIZE],
     psq_ops: &[u32],
     threat_ops: &[u32],
-    net: &crate::nnue::ember_v2_net::EmberV2Data,
+    net: &crate::nnue::v2data::EmberV2Data,
 ) {
     const LANES: usize = 16;
     const VECTORS: usize = 4;

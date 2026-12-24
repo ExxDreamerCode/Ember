@@ -154,7 +154,7 @@ impl Searcher {
             ember_v2_stack: Vec::new(),
             v2_threat_scratch: EmberV2ThreatDiffScratch::new(),
             nnue_net: current_nnue_net(),
-            ember_v2_net: current_ember_v2(),
+            v2_net: current_ember_v2(),
             search_backend: active_search_backend(),
             syzygy: SyzygyTables::new(),
             move_bufs: Vec::new(),
@@ -169,7 +169,7 @@ impl Searcher {
 
     pub fn refresh_nnue_net(&mut self) {
         self.nnue_net = current_nnue_net();
-        self.ember_v2_net = current_ember_v2();
+        self.v2_net = current_ember_v2();
     }
 
     pub fn refresh_search_backend(&mut self) {
@@ -199,7 +199,7 @@ impl Searcher {
     }
 
     fn init_nnue_stack_with_backend<B: EmberV2Backend>(&mut self, st: &BoardState) {
-        if let Some(net) = self.ember_v2_net.as_deref() {
+        if let Some(net) = self.v2_net.as_deref() {
             self.nnue_stack.clear();
             self.threat_stack.clear();
             if self.ember_v2_stack.len() < MAX_PLY + 1 {
@@ -259,7 +259,7 @@ impl Searcher {
         ply: usize,
         st: &BoardState,
     ) {
-        if let Some(net) = self.ember_v2_net.as_deref() {
+        if let Some(net) = self.v2_net.as_deref() {
             if self.ember_v2_stack.len() <= ply {
                 self.ember_v2_stack
                     .resize(ply + 1, EmberV2Accumulator::new());
@@ -371,7 +371,7 @@ impl Searcher {
         dst.rep_root_len = dst.rep_stack_len;
         dst.import_learning(&self.export_learning());
         dst.nnue_net = self.nnue_net.clone();
-        dst.ember_v2_net = self.ember_v2_net.clone();
+        dst.v2_net = self.v2_net.clone();
         dst.search_backend = self.search_backend;
         dst.syzygy = self.syzygy.clone();
         dst.pondering = Arc::clone(&self.pondering);
@@ -1105,7 +1105,7 @@ impl Searcher {
     }
 
     fn corrected_eval_with_backend<B: EmberV2Backend + Default>(&self, st: &BoardState) -> i32 {
-        if let Some(net) = self.ember_v2_net.as_deref() {
+        if let Some(net) = self.v2_net.as_deref() {
             return if st.chess960 {
                 EmberV2Eval {
                     net,

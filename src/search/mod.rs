@@ -150,7 +150,7 @@ pub struct Searcher {
     pub(crate) ember_v2_stack: Vec<EmberV2Accumulator>,
     pub(crate) v2_threat_scratch: EmberV2ThreatDiffScratch,
     pub nnue_net: Option<Arc<NNUENet>>,
-    pub(crate) ember_v2_net: Option<Arc<EmberV2Data>>,
+    pub(crate) v2_net: Option<Arc<EmberV2Data>>,
     pub search_backend: SearchBackendKind,
     pub syzygy: SyzygyTables,
     move_bufs: Vec<Vec<Move>>,

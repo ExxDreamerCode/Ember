@@ -1,4 +1,4 @@
-﻿use super::ember_v2_net::{load_ember_v2, EmberV2Info};
+use super::v2data::{load_ember_v2, EmberV2Info};
 use super::{
     compute_king_buckets, threat_feature_count, KbLayout, NNUENet, COMPACT_ZERO_ROW,
     MAX_HIDDEN_SIZE, NNUE_OUTPUT_BUCKETS, PSQ_INPUTS_PER_BUCKET, QA, QB,

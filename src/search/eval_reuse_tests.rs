@@ -59,7 +59,7 @@ fn searcher() -> Box<Searcher> {
         Arc::new(AtomicBool::new(false)),
     ));
     s.nnue_net = None;
-    s.ember_v2_net = None;
+    s.v2_net = None;
     s.eval_history.fill(-12345);
     s
 }

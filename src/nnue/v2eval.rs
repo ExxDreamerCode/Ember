@@ -3,7 +3,7 @@ use super::backend::Avx512NnueBackend;
 use super::backend::{
     NnueBackend, ScalarNnueBackend, Simd128NnueBackend, Simd512NnueBackend, SimdNnueBackend,
 };
-use super::ember_v2_net::{EmberV2Data, EmberV2Stack};
+use super::v2data::{EmberV2Data, EmberV2Stack};
 use crate::board::{BoardState, EMPTY_SQ, KING_ATTACKS, KNIGHT_ATTACKS};
 use std::simd::cmp::SimdOrd;
 use std::simd::num::{SimdInt, SimdUint};

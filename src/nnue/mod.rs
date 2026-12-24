@@ -28,26 +28,26 @@ unsafe fn assume_init_slice<T>(values: &[MaybeUninit<T>]) -> &[T] {
 }
 
 mod backend;
-mod ember_v2_infer;
-mod ember_v2_net;
 mod features;
 mod loader;
 mod simd;
+mod v2data;
+mod v2eval;
 #[cfg(target_arch = "x86_64")]
 pub(crate) use self::backend::Avx512NnueBackend;
 pub(crate) use self::backend::{
     NnueBackend, ScalarNnueBackend, Simd128NnueBackend, Simd512NnueBackend, SimdNnueBackend,
 };
-pub(crate) use self::ember_v2_infer::{
-    evaluate_ember_v2, evaluate_ember_v2_acc_with_backend, evaluate_ember_v2_with_backend,
-    EmberV2Accumulator, EmberV2Backend, EmberV2ThreatDiffScratch,
-};
-pub(crate) use self::ember_v2_net::{EmberV2Data, EmberV2Info};
 pub use self::features::{
     compute_king_buckets, threat_feature_count, KbLayout, NNUEThreatAccumulator,
 };
 use self::features::{halfka_idx, output_bucket};
 pub(crate) use self::simd::*;
+pub(crate) use self::v2data::{EmberV2Data, EmberV2Info};
+pub(crate) use self::v2eval::{
+    evaluate_ember_v2, evaluate_ember_v2_acc_with_backend, evaluate_ember_v2_with_backend,
+    EmberV2Accumulator, EmberV2Backend, EmberV2ThreatDiffScratch,
+};
 
 const COMPACT_ZERO_ROW: u16 = u16::MAX;
 
