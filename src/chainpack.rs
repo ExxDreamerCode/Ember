@@ -1,7 +1,12 @@
-use crate::board::{bit, piece_on, piece_type, BoardState, EMPTY_SQ};
+use std::fs::File;
+use std::io::Write;
+
+use crate::board::{bit, piece_on, piece_type, sq_c, sq_r, BoardState, EMPTY_SQ};
+use crate::movegen::apply_move;
 
 pub const STEM_SIZE: usize = 32;
 pub const CHUNK_MAGIC: &[u8; 4] = b"BINP";
+pub const CHUNK_TARGET_BYTES: usize = 32 * 1024 * 1024;
 
 const SCORE_VLE_BLOCK_SIZE: usize = 4;
 
@@ -1102,4 +1107,158 @@ pub fn scan_chunk(payload: &[u8]) -> Option<(u64, usize)> {
         offset += consumed;
     }
     Some((entries, offset))
+}
+
+#[derive(Clone, Debug)]
+pub struct ChainLink {
+    pub score: i16,
+    pub bestmove: String,
+    pub ply: u16,
+    pub result: i16,
+}
+
+#[derive(Clone, Debug)]
+pub struct ChainEntryBytes {
+    pub stem: [u8; STEM_SIZE],
+    pub num_plies: u16,
+    pub movetext: Vec<u8>,
+}
+
+fn apply_uci_move(st: &mut BoardState, uci: &str) {
+    if uci.len() < 4 || uci == "0000" {
+        return;
+    }
+    let b = uci.as_bytes();
+    let from = (b[1] - b'1') as usize * 8 + (b[0] - b'a') as usize;
+    let to = (b[3] - b'1') as usize * 8 + (b[2] - b'a') as usize;
+    let promotion = if uci.len() >= 5 { b[4] } else { 0 };
+    let from = ember_square(from);
+    let to = ember_square(to);
+    apply_move(st, sq_r(from), sq_c(from), sq_r(to), sq_c(to), promotion);
+}
+
+pub fn build_chain_entries(
+    start: &BoardState,
+    links: &[ChainLink],
+) -> Option<Vec<ChainEntryBytes>> {
+    let mut st = *start;
+    let mut entries = Vec::new();
+    let mut i = 0usize;
+
+    while i < links.len() {
+        let pos = ChainPos::from_ember(&st);
+        let mv = pos.packed_move_from_uci(&links[i].bestmove)?;
+        let stem = pack_stem(&pos, &mv, links[i].score, links[i].ply, links[i].result);
+        let mut movelist = MoveScoreListWriter::new(links[i].score);
+
+        if !mv.is_null {
+            apply_uci_move(&mut st, &links[i].bestmove);
+            let mut j = i + 1;
+            while j < links.len() {
+                let cont_pos = ChainPos::from_ember(&st);
+                let cont = cont_pos.packed_move_from_uci(&links[j].bestmove)?;
+                if cont.is_null {
+                    break;
+                }
+                movelist.add_move(&cont_pos, &cont, links[j].score);
+                apply_uci_move(&mut st, &links[j].bestmove);
+                j += 1;
+            }
+        }
+
+        let num_plies = movelist.num_plies();
+        let movetext = movelist.into_movetext();
+        entries.push(ChainEntryBytes {
+            stem,
+            num_plies,
+            movetext,
+        });
+        i += 1 + num_plies as usize;
+    }
+
+    if entries.is_empty() {
+        None
+    } else {
+        Some(entries)
+    }
+}
+
+pub struct ChunkedWriter {
+    out_file: File,
+    buf: Vec<u8>,
+    buf_len: usize,
+    entries_in_buffer: u64,
+    flushed_entries: u64,
+    total_chunks: u64,
+    total_bytes: u64,
+}
+
+impl ChunkedWriter {
+    pub fn new(out_file: File) -> Self {
+        Self {
+            out_file,
+            buf: vec![0u8; CHUNK_TARGET_BYTES + 64 * 1024],
+            buf_len: 0,
+            entries_in_buffer: 0,
+            flushed_entries: 0,
+            total_chunks: 0,
+            total_bytes: 0,
+        }
+    }
+
+    pub fn entries_flushed(&self) -> u64 {
+        self.flushed_entries
+    }
+
+    pub fn write_entry(
+        &mut self,
+        stem: &[u8; STEM_SIZE],
+        num_plies: u16,
+        movetext: &[u8],
+    ) -> std::io::Result<()> {
+        let needed = STEM_SIZE + 2 + movetext.len();
+        if self.buf_len + needed > CHUNK_TARGET_BYTES && self.buf_len > 0 {
+            self.flush_chunk()?;
+        }
+        self.buf[self.buf_len..self.buf_len + STEM_SIZE].copy_from_slice(stem);
+        self.buf_len += STEM_SIZE;
+
+        self.buf[self.buf_len..self.buf_len + 2].copy_from_slice(&num_plies.to_be_bytes());
+        self.buf_len += 2;
+        self.buf[self.buf_len..self.buf_len + movetext.len()].copy_from_slice(movetext);
+        self.buf_len += movetext.len();
+        self.entries_in_buffer += 1 + num_plies as u64;
+        Ok(())
+    }
+
+    fn flush_chunk(&mut self) -> std::io::Result<()> {
+        if self.buf_len == 0 {
+            return Ok(());
+        }
+        self.out_file.write_all(CHUNK_MAGIC)?;
+        self.out_file
+            .write_all(&(self.buf_len as u32).to_le_bytes())?;
+        self.out_file.write_all(&self.buf[..self.buf_len])?;
+        self.total_bytes += self.buf_len as u64 + 8;
+        self.total_chunks += 1;
+        self.flushed_entries += self.entries_in_buffer;
+        self.entries_in_buffer = 0;
+        self.buf_len = 0;
+        Ok(())
+    }
+
+    pub fn flush(mut self) -> std::io::Result<(u64, u64, u64)> {
+        if self.buf_len > 0 {
+            self.out_file.write_all(CHUNK_MAGIC)?;
+            self.out_file
+                .write_all(&(self.buf_len as u32).to_le_bytes())?;
+            self.out_file.write_all(&self.buf[..self.buf_len])?;
+            self.total_bytes += self.buf_len as u64 + 8;
+            self.total_chunks += 1;
+            self.flushed_entries += self.entries_in_buffer;
+            self.entries_in_buffer = 0;
+        }
+        self.out_file.flush()?;
+        Ok((self.total_bytes, self.total_chunks, self.flushed_entries))
+    }
 }

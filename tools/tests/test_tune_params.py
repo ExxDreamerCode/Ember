@@ -157,18 +157,44 @@ def _skip_string(text, index, quote):
     return length
 
 
+def _tune_referenced_constant_names():
+    names = set()
+    for path in sorted(SRC.rglob("*.rs")):
+        text = path.read_text(encoding="utf-8")
+        for _position, args in _iter_get_int_calls(text):
+            default_arg = _strip_trailing_comma(_split_top_level(args)[1])
+            match = (
+                re.fullmatch(r"([A-Z_][A-Z0-9_]*)", default_arg)
+                or re.fullmatch(r"i64::from\(([A-Z_][A-Z0-9_]*)\)", default_arg)
+                or re.fullmatch(r"([A-Z_][A-Z0-9_]*)\s+as\s+i64", default_arg)
+            )
+            if match:
+                names.add(match.group(1))
+    return names
+
+
 def _collect_constants():
-    values = {}
+    all_values = {}
     for path in sorted(SRC.rglob("*.rs")):
         text = path.read_text(encoding="utf-8")
         for match in CONST_RE.finditer(text):
             name = match.group(1)
             value = int(match.group(2).replace("_", ""))
-            if name in values and values[name] != value:
-                raise AssertionError(
-                    f"constant {name} has conflicting values in the Rust sources"
-                )
-            values[name] = value
+            all_values.setdefault(name, {})[str(path)] = value
+
+    values = {}
+    for name in sorted(_tune_referenced_constant_names()):
+        files = all_values.get(name)
+        if not files:
+            raise AssertionError(
+                f"tune::get_int references undefined constant {name!r}"
+            )
+        distinct = set(files.values())
+        if len(distinct) != 1:
+            raise AssertionError(
+                f"constant {name} has conflicting values in the Rust sources"
+            )
+        values[name] = distinct.pop()
     return values
 
 
