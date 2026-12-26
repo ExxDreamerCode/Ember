@@ -47,7 +47,7 @@ pub(crate) fn simd512_forward_base_crelu(
     out_w: &[i16],
     h: usize,
     use_screlu: bool,
-    screlu_i32_output_safe: bool,
+    _screlu_i32_output_safe: bool,
 ) -> i64 {
     let mut sum = 0i64;
 
@@ -63,25 +63,14 @@ pub(crate) fn simd512_forward_base_crelu(
             .zip(sw_chunks)
             .zip(nw_chunks)
         {
-            if screlu_i32_output_safe {
-                sum += dot_screlu_i16_512_i32(
-                    I16x512::from_array(*stm_chunk),
-                    I16x512::from_array(*sw_chunk),
-                );
-                sum += dot_screlu_i16_512_i32(
-                    I16x512::from_array(*ntm_chunk),
-                    I16x512::from_array(*nw_chunk),
-                );
-            } else {
-                sum += dot_screlu_i16_512(
-                    I16x512::from_array(*stm_chunk),
-                    I16x512::from_array(*sw_chunk),
-                );
-                sum += dot_screlu_i16_512(
-                    I16x512::from_array(*ntm_chunk),
-                    I16x512::from_array(*nw_chunk),
-                );
-            }
+            sum += dot_screlu_i16_512(
+                I16x512::from_array(*stm_chunk),
+                I16x512::from_array(*sw_chunk),
+            );
+            sum += dot_screlu_i16_512(
+                I16x512::from_array(*ntm_chunk),
+                I16x512::from_array(*nw_chunk),
+            );
         }
 
         for (((stm_value, ntm_value), sw_value), nw_value) in
@@ -287,15 +276,6 @@ fn dot_screlu_i16x8(values: I16x8, weights: I16x8) -> i64 {
 }
 
 #[inline(always)]
-fn dot_screlu_i16x8_i32(values: I16x8, weights: I16x8) -> i64 {
-    let values = values
-        .cast::<i32>()
-        .simd_clamp(Simd::<i32, 8>::splat(0), Simd::<i32, 8>::splat(QA));
-    let products = values * values * weights.cast::<i32>();
-    products.reduce_sum() as i64
-}
-
-#[inline(always)]
 fn dot_screlu_i16_512(values: I16x512, weights: I16x512) -> i64 {
     let values_0: I16x8 = simd_swizzle!(values, [0, 1, 2, 3, 4, 5, 6, 7]);
     let values_1: I16x8 = simd_swizzle!(values, [8, 9, 10, 11, 12, 13, 14, 15]);
@@ -309,22 +289,6 @@ fn dot_screlu_i16_512(values: I16x512, weights: I16x512) -> i64 {
         + dot_screlu_i16x8(values_1, weights_1)
         + dot_screlu_i16x8(values_2, weights_2)
         + dot_screlu_i16x8(values_3, weights_3)
-}
-
-#[inline(always)]
-fn dot_screlu_i16_512_i32(values: I16x512, weights: I16x512) -> i64 {
-    let values_0: I16x8 = simd_swizzle!(values, [0, 1, 2, 3, 4, 5, 6, 7]);
-    let values_1: I16x8 = simd_swizzle!(values, [8, 9, 10, 11, 12, 13, 14, 15]);
-    let values_2: I16x8 = simd_swizzle!(values, [16, 17, 18, 19, 20, 21, 22, 23]);
-    let values_3: I16x8 = simd_swizzle!(values, [24, 25, 26, 27, 28, 29, 30, 31]);
-    let weights_0: I16x8 = simd_swizzle!(weights, [0, 1, 2, 3, 4, 5, 6, 7]);
-    let weights_1: I16x8 = simd_swizzle!(weights, [8, 9, 10, 11, 12, 13, 14, 15]);
-    let weights_2: I16x8 = simd_swizzle!(weights, [16, 17, 18, 19, 20, 21, 22, 23]);
-    let weights_3: I16x8 = simd_swizzle!(weights, [24, 25, 26, 27, 28, 29, 30, 31]);
-    dot_screlu_i16x8_i32(values_0, weights_0)
-        + dot_screlu_i16x8_i32(values_1, weights_1)
-        + dot_screlu_i16x8_i32(values_2, weights_2)
-        + dot_screlu_i16x8_i32(values_3, weights_3)
 }
 
 #[inline(always)]
