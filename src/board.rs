@@ -431,12 +431,12 @@ pub fn is_attacked(bb: &[u64; 12], s: usize, by_white: bool) -> bool {
     false
 }
 
-pub fn see(bb: &[u64; 12], from: usize, to: usize) -> i32 {
-    let target_pi = piece_on(bb, to);
+pub fn see(bb: &[u64; 12], mailbox: &[u8; 64], from: usize, to: usize) -> i32 {
+    let target_pi = mailbox[to];
     if target_pi == EMPTY_SQ {
         return 0;
     }
-    let attacker_pi = piece_on(bb, from);
+    let attacker_pi = mailbox[from];
     if attacker_pi == EMPTY_SQ {
         return 0;
     }

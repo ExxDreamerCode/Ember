@@ -1,4 +1,4 @@
-use ember_chess::board::{bit, see};
+use ember_chess::board::{bit, see, EMPTY_SQ};
 
 const WP: usize = 0;
 const WR: usize = 3;
@@ -30,6 +30,19 @@ fn board(pieces: &[Piece]) -> [u64; 12] {
         bb[piece] |= bit(sq(file(file_char), rank));
     }
     bb
+}
+
+fn mailbox_from_bb(bb: &[u64; 12]) -> [u8; 64] {
+    let mut mb = [EMPTY_SQ; 64];
+    for (pi, &bbp) in bb.iter().enumerate() {
+        let mut b = bbp;
+        while b != 0 {
+            let s = b.trailing_zeros() as usize;
+            mb[s] = pi as u8;
+            b &= b - 1;
+        }
+    }
+    mb
 }
 
 fn file(file_char: char) -> usize {
@@ -101,8 +114,10 @@ fn see_reference_positions() {
     ];
     for case in &cases {
         let bb = board(&case.pieces);
+        let mb = mailbox_from_bb(&bb);
         let got = see(
             &bb,
+            &mb,
             sq(file(case.from.0), case.from.1),
             sq(file(case.to.0), case.to.1),
         );
@@ -120,7 +135,12 @@ fn see_multi_capture_sequences() {
         (BP, 'd', 5),
         (BN, 'e', 7),
     ]);
-    let got = see(&knight_defended_pawn, sq(file('d'), 1), sq(file('d'), 5));
+    let got = see(
+        &knight_defended_pawn,
+        &mailbox_from_bb(&knight_defended_pawn),
+        sq(file('d'), 1),
+        sq(file('d'), 5),
+    );
     println!("queen takes pawn, knight recaptures: see={got} expected=-850");
     assert_eq!(got, -850);
 
@@ -132,7 +152,12 @@ fn see_multi_capture_sequences() {
         (BQ, 'e', 5),
         (BP, 'd', 6),
     ]);
-    let got = see(&exchange_chain, sq(file('d'), 4), sq(file('e'), 5));
+    let got = see(
+        &exchange_chain,
+        &mailbox_from_bb(&exchange_chain),
+        sq(file('d'), 4),
+        sq(file('e'), 5),
+    );
     println!("pawn takes queen, pawn recaptures, pawn recaptures: see={got} expected=950");
     assert_eq!(got, 950);
 }

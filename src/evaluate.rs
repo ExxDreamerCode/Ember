@@ -169,21 +169,9 @@ fn flip_sq(sq: usize) -> usize {
     sq ^ 56
 }
 
-fn count_mobility_bb(bb: &[u64; 12], s: usize, occ: u64, white: bool) -> usize {
+fn count_mobility_bb(bb: &[u64; 12], s: usize, pt: usize, occ: u64, white: bool) -> usize {
     let own = if white { white_occ(bb) } else { black_occ(bb) };
-    let pi_type = {
-        let b = bit(s);
-        let base = if white { 0usize } else { 6 };
-        let mut t = 6usize;
-        for i in 0..6 {
-            if bb[base + i] & b != 0 {
-                t = i;
-                break;
-            }
-        }
-        t
-    };
-    match pi_type {
+    match pt {
         1 => (KNIGHT_ATTACKS[s] & !own).count_ones() as usize,
         2 => (bishop_attacks(s, occ) & !own).count_ones() as usize,
         3 => (rook_attacks(s, occ) & !own).count_ones() as usize,
@@ -274,10 +262,10 @@ fn king_safety(bb: &[u64; 12], white: bool, phase: i32) -> i32 {
 
     let mut danger = 0i32;
     let zone = KING_ATTACKS[ks] | bit(ks);
+    let occ = all_occ(bb);
     let mut z = zone;
     while z != 0 {
         let t = z.trailing_zeros() as usize;
-        let occ = all_occ(bb);
         let (p, n, b, r, q) = if opp {
             (bb[WP], bb[WN], bb[WB], bb[WR], bb[WQ])
         } else {
@@ -330,7 +318,7 @@ fn king_safety(bb: &[u64; 12], white: bool, phase: i32) -> i32 {
             }
         }
     }
-    -(danger * phase / 24).max(0)
+    -(danger * phase / TOTAL_PHASE).max(0)
 }
 
 static NNUE_NET: RwLock<Option<Arc<NNUENet>>> = RwLock::new(None);
@@ -460,7 +448,7 @@ pub fn evaluate(st: &BoardState) -> i32 {
             eg_score += sign * (EG_VALUE[pt] + EG_TABLES[pt][table_sq]);
             phase += PHASE_INC[pt];
 
-            let mob = count_mobility_bb(&st.bb, s, occ, white).min(27);
+            let mob = count_mobility_bb(&st.bb, s, pt, occ, white).min(27);
             let mob_bonus = match pt {
                 1 => MOB_KNIGHT[mob.min(8)],
                 2 => MOB_BISHOP[mob.min(13)],

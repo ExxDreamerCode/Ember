@@ -129,7 +129,7 @@ pub(super) fn move_see<const CHESS960: bool>(
     {
         0
     } else {
-        see(&st.bb, from, to)
+        see(&st.bb, &st.mailbox, from, to)
     }
 }
 
