@@ -781,6 +781,7 @@ fn reset_engine(engine: &mut Engine) {
 
 fn parse_position(engine: &mut Engine, parts: &[&str]) {
     if parts.len() < 2 {
+        eprintln!("info string Ignoring malformed position command");
         return;
     }
     if parts[1] == "startpos" {
@@ -790,17 +791,25 @@ fn parse_position(engine: &mut Engine, parts: &[&str]) {
             i += 1;
             apply_position_moves(engine, &parts[i..]);
         }
-    } else if parts[1] == "fen" && parts.len() >= 8 {
-        let fen = format!(
-            "{} {} {} {} {} {}",
-            parts[2], parts[3], parts[4], parts[5], parts[6], parts[7]
-        );
-        engine.set_fen(&fen);
-        let mut idx = 8;
-        if idx < parts.len() && parts[idx] == "moves" {
-            idx += 1;
-            apply_position_moves(engine, &parts[idx..]);
+    } else if parts[1] == "fen" && parts.len() >= 3 {
+        let fen_end = parts
+            .iter()
+            .position(|p| *p == "moves")
+            .unwrap_or(parts.len());
+        let fen = parts[2..fen_end].join(" ");
+        if fen.trim().is_empty() {
+            eprintln!("info string Ignoring empty position fen");
+            return;
         }
+        if let Err(e) = engine.try_set_fen(&fen) {
+            eprintln!("info string Ignoring invalid position fen: {e}");
+            return;
+        }
+        if fen_end < parts.len() {
+            apply_position_moves(engine, &parts[fen_end + 1..]);
+        }
+    } else {
+        eprintln!("info string Ignoring unrecognized position command");
     }
 }
 
