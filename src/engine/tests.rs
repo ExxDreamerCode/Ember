@@ -1,4 +1,10 @@
 use super::*;
+use std::sync::atomic::AtomicBool;
+use std::sync::Arc;
+
+fn never_stopped() -> Arc<AtomicBool> {
+    Arc::new(AtomicBool::new(false))
+}
 
 fn engine_from_fen(fen: &str) -> Engine {
     let mut engine = Engine::new();
@@ -102,26 +108,26 @@ fn fifty_move_verifier_does_not_trust_blessed_loss_rook_moves() {
     let rf1 = root_move(&engine, "d1f1");
 
     assert_ne!(
-        root_move_preserves_fifty_move_conversion(&engine.st, rb3),
+        root_move_preserves_fifty_move_conversion(&engine.st, rb3, never_stopped()),
         Some(true),
         "https://lichess.org/v8jiQh6Z: 166...Rb3 must not be trusted as conversion-safe"
     );
     assert_ne!(
-        root_move_preserves_fifty_move_conversion(&engine.st, kh6),
+        root_move_preserves_fifty_move_conversion(&engine.st, kh6, never_stopped()),
         Some(true),
         "https://lichess.org/v8jiQh6Z: 166...Kh6 must not be trusted as conversion-safe"
     );
     assert_ne!(
-        root_move_preserves_fifty_move_conversion(&engine.st, rd8),
+        root_move_preserves_fifty_move_conversion(&engine.st, rd8, never_stopped()),
         Some(true),
         "https://lichess.org/v8jiQh6Z: exact tablebase reports 166...Rd8 as drawn"
     );
     assert_eq!(
-        root_move_preserves_fifty_move_conversion(&engine.st, kh4),
+        root_move_preserves_fifty_move_conversion(&engine.st, kh4, never_stopped()),
         Some(true)
     );
     assert_eq!(
-        root_move_preserves_fifty_move_conversion(&engine.st, rf1),
+        root_move_preserves_fifty_move_conversion(&engine.st, rf1, never_stopped()),
         Some(true)
     );
 }

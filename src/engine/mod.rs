@@ -193,6 +193,9 @@ impl Engine {
         best_move: Move,
         best_score: i32,
     ) -> Move {
+        if self.searcher.stopped.load(Ordering::Relaxed) {
+            return best_move;
+        }
         if self.st.halfmove_clock < FIFTY_MOVE_ROOT_MIN_CLOCK
             || root_total_piece_count(&self.st) > FIFTY_MOVE_ROOT_MAX_PIECES
             || best_score < FIFTY_MOVE_ROOT_MIN_SCORE
@@ -200,7 +203,12 @@ impl Engine {
             return best_move;
         }
 
-        if root_move_preserves_fifty_move_conversion(&self.st, best_move) == Some(true) {
+        if root_move_preserves_fifty_move_conversion(
+            &self.st,
+            best_move,
+            Arc::clone(&self.searcher.stopped),
+        ) == Some(true)
+        {
             return best_move;
         }
 
@@ -210,6 +218,9 @@ impl Engine {
         let best_static = self.root_static_score_after(best_move);
         let mut replacement: Option<(Move, i32)> = None;
         for &candidate in legal_root_moves {
+            if self.searcher.stopped.load(Ordering::Relaxed) {
+                break;
+            }
             if candidate == best_move {
                 continue;
             }
@@ -218,7 +229,12 @@ impl Engine {
             if static_score + FIFTY_MOVE_ROOT_STATIC_MARGIN_CP < best_static {
                 continue;
             }
-            if root_move_preserves_fifty_move_conversion(&self.st, candidate) != Some(true) {
+            if root_move_preserves_fifty_move_conversion(
+                &self.st,
+                candidate,
+                Arc::clone(&self.searcher.stopped),
+            ) != Some(true)
+            {
                 continue;
             }
 
@@ -544,7 +560,15 @@ impl Engine {
         if self.searcher.pondering.load(Ordering::Relaxed) || !time_limit.is_finite() {
             return None;
         }
-        let duration = Duration::from_secs_f64(time_limit.max(0.0));
+        let duration = match Duration::try_from_secs_f64(time_limit.max(0.0)) {
+            Ok(d) => d,
+            Err(_) => {
+                eprintln!(
+                    "info string arm_hard_deadline: ignoring non-representable time limit {time_limit}"
+                );
+                return None;
+            }
+        };
         let deadline = start.checked_add(duration).unwrap_or(start);
         match self
             .deadline_watchdog

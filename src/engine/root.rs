@@ -6,6 +6,8 @@ use crate::board::{
 use crate::movegen::{apply_move, generate_moves};
 use crate::search::Searcher;
 use std::collections::HashMap;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
 
 pub(super) fn root_move_is_capture(st: &BoardState, mv: Move) -> bool {
     let to = move_to(mv);
@@ -71,14 +73,19 @@ pub(super) fn root_move_resets_halfmove(st: &BoardState, mv: Move) -> bool {
     mover != EMPTY_SQ && (piece_type(mover) == 0 || root_move_is_capture(st, mv))
 }
 
-pub(super) fn root_move_preserves_fifty_move_conversion(st: &BoardState, mv: Move) -> Option<bool> {
+pub(super) fn root_move_preserves_fifty_move_conversion(
+    st: &BoardState,
+    mv: Move,
+    stopped: Arc<AtomicBool>,
+) -> Option<bool> {
     let attacker = st.w;
     let after = root_child_after(st, mv);
     let material_floor =
         root_material_score(&after, attacker).saturating_sub(FIFTY_MOVE_ROOT_MATERIAL_MARGIN_CP);
     let defender = after.w;
 
-    std::thread::Builder::new()
+    let handle = match std::thread::Builder::new()
+        .name("fifty-move-verifier".into())
         .stack_size(16 * 1024 * 1024)
         .spawn(move || {
             let mut memo: HashMap<(u64, u8), bool> = HashMap::new();
@@ -90,11 +97,22 @@ pub(super) fn root_move_preserves_fifty_move_conversion(st: &BoardState, mv: Mov
                 material_floor,
                 &mut memo,
                 &mut nodes,
+                &stopped,
             )
-        })
-        .expect("failed to spawn fifty-move verifier thread")
-        .join()
-        .expect("fifty-move verifier thread panicked")
+        }) {
+        Ok(handle) => handle,
+        Err(e) => {
+            eprintln!("info string fifty-move verifier spawn failed: {e}");
+            return None;
+        }
+    };
+    match handle.join() {
+        Ok(result) => result,
+        Err(_) => {
+            eprintln!("info string fifty-move verifier panicked");
+            None
+        }
+    }
 }
 
 fn fifty_move_attacker_can_force_progress_inner(
@@ -104,7 +122,11 @@ fn fifty_move_attacker_can_force_progress_inner(
     material_floor: i32,
     memo: &mut HashMap<(u64, u8), bool>,
     nodes: &mut u32,
+    stopped: &AtomicBool,
 ) -> Option<bool> {
+    if stopped.load(Ordering::Relaxed) {
+        return None;
+    }
     if *nodes >= FIFTY_MOVE_ROOT_VERIFY_NODE_LIMIT {
         return None;
     }
@@ -148,6 +170,7 @@ fn fifty_move_attacker_can_force_progress_inner(
                 material_floor,
                 memo,
                 nodes,
+                stopped,
             )
         };
 
