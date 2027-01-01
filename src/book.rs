@@ -4,8 +4,9 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use crate::board::{
     is_white_piece, move_ec, move_er, move_from, move_promotion, move_sc, move_sr, piece_type, sq,
-    sq_c, sq_r, BoardState, Move, BP, EMPTY_SQ, WP,
+    sq_c, sq_r, BoardState, Move, EMPTY_SQ,
 };
+
 use crate::polyglot_randoms::POLYGLOT_RANDOMS;
 
 pub const BOOK_DATA: &[u8] = include_bytes!("book.bin");
@@ -301,7 +302,6 @@ fn polyglot_has_ep_capture(st: &BoardState, ep_s: usize) -> bool {
     if opp_r >= 8 {
         return false;
     }
-    let _pawn_pi = if st.w { WP } else { BP };
     if ep_c > 0 {
         let s = sq(opp_r, ep_c - 1);
         let pi = st.mailbox[s];

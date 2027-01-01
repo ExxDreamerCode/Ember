@@ -1082,72 +1082,64 @@ impl Engine {
                 break;
             }
             let elapsed = start.elapsed().as_secs_f64();
-
-            if !self.searcher.stopped.load(Ordering::Relaxed) {
-                let score_change_cp = asp_score.saturating_sub(prev_score).abs();
-                if best_depth == 0 || asp_best != best_move {
-                    stable_iterations = 0;
+            let score_change_cp = asp_score.saturating_sub(prev_score).abs();
+            if best_depth == 0 || asp_best != best_move {
+                stable_iterations = 0;
+            } else {
+                stable_iterations = stable_iterations.saturating_add(1);
+            }
+            let iteration_seconds = (elapsed - previous_completed_elapsed).max(0.0);
+            let timing = IterationTiming {
+                elapsed_seconds: elapsed,
+                iteration_seconds,
+                previous_iteration_seconds,
+                score_change_cp,
+                stable_iterations,
+                best_move_effort: asp_best_nodes as f64 / nd.max(1) as f64,
+                worker_disagreement: 0.0,
+            };
+            let time_decision =
+                iteration_time_decision(soft_time_limit, time_limit, moves.len(), timing);
+            best_move = asp_best;
+            best_score = asp_score;
+            best_depth = depth;
+            prev_score = best_score;
+            previous_iteration_seconds = iteration_seconds;
+            previous_completed_elapsed = elapsed;
+            self.searcher.shared_tt.store_with_pv(
+                self.st.hash,
+                depth,
+                best_score,
+                crate::tt::TT_EXACT,
+                Some(best_move),
+                true,
+            );
+            if !self.quiet {
+                let nps = if elapsed > 0.0 {
+                    (total_nodes as f64 / elapsed) as i64
                 } else {
-                    stable_iterations = stable_iterations.saturating_add(1);
-                }
-                let iteration_seconds = (elapsed - previous_completed_elapsed).max(0.0);
-                let timing = IterationTiming {
-                    elapsed_seconds: elapsed,
-                    iteration_seconds,
-                    previous_iteration_seconds,
-                    score_change_cp,
-                    stable_iterations,
-                    best_move_effort: asp_best_nodes as f64 / nd.max(1) as f64,
-                    worker_disagreement: 0.0,
+                    0
                 };
-                let time_decision =
-                    iteration_time_decision(soft_time_limit, time_limit, moves.len(), timing);
-                best_move = asp_best;
-                best_score = asp_score;
-                best_depth = depth;
-                prev_score = best_score;
-                previous_iteration_seconds = iteration_seconds;
-                previous_completed_elapsed = elapsed;
-                self.searcher.shared_tt.store_with_pv(
-                    self.st.hash,
-                    depth,
-                    best_score,
-                    crate::tt::TT_EXACT,
-                    Some(best_move),
-                    true,
+                let time_ms = (elapsed * 1000.0) as u64;
+                let score_str = crate::search::format_uci_score(best_score);
+                let pv_line =
+                    crate::search::extract_pv_line(&self.searcher.shared_tt, &self.st, best_move);
+                let pv_str = format_pv_line_uci(&self.st, &pv_line);
+                println!(
+                    "info depth {} score {} nodes {} nps {} time {} pv {}",
+                    depth, score_str, total_nodes, nps, time_ms, pv_str
                 );
-                if !self.quiet {
-                    let nps = if elapsed > 0.0 {
-                        (total_nodes as f64 / elapsed) as i64
-                    } else {
-                        0
-                    };
-                    let time_ms = (elapsed * 1000.0) as u64;
-                    let score_str = crate::search::format_uci_score(best_score);
-                    let pv_line = crate::search::extract_pv_line(
-                        &self.searcher.shared_tt,
-                        &self.st,
-                        best_move,
-                    );
-                    let pv_str = format_pv_line_uci(&self.st, &pv_line);
-                    println!(
-                        "info depth {} score {} nodes {} nps {} time {} pv {}",
-                        depth, score_str, total_nodes, nps, time_ms, pv_str
-                    );
-                    #[cfg(feature = "decision-trace")]
-                    depth_infos.push(DepthInfo {
-                        depth,
-                        score_cp: best_score,
-                        nodes: total_nodes,
-                        elapsed_ms: (elapsed * 1000.0) as u128,
-                        pv: pv_str,
-                    });
-                }
+                #[cfg(feature = "decision-trace")]
+                depth_infos.push(DepthInfo {
+                    depth,
+                    score_cp: best_score,
+                    nodes: total_nodes,
+                    elapsed_ms: (elapsed * 1000.0) as u128,
+                    pv: pv_str,
+                });
                 if !self.searcher.pondering.load(Ordering::Relaxed) && time_decision.stop {
                     break;
                 }
-            } else {
-                break;
             }
         }
 
@@ -1320,88 +1312,79 @@ impl Engine {
                 break;
             }
             let elapsed = start.elapsed().as_secs_f64();
-
-            if !self.searcher.stopped.load(Ordering::Relaxed) {
-                let (depth_best_move, depth_best_score, depth_best_nodes) = pv_lines[0];
-                let score_change_cp = depth_best_score.saturating_sub(prev_score).abs();
-                if best_depth == 0 || depth_best_move != best_move {
-                    stable_iterations = 0;
-                } else {
-                    stable_iterations = stable_iterations.saturating_add(1);
-                }
-                let iteration_seconds = (elapsed - previous_completed_elapsed).max(0.0);
-                let timing = IterationTiming {
-                    elapsed_seconds: elapsed,
-                    iteration_seconds,
-                    previous_iteration_seconds,
-                    score_change_cp,
-                    stable_iterations,
-                    best_move_effort: depth_best_nodes as f64 / nd.max(1) as f64,
-                    worker_disagreement: 0.0,
-                };
-                let time_decision = iteration_time_decision(
-                    soft_time_limit,
-                    time_limit,
-                    ordered_moves.len(),
-                    timing,
-                );
-                best_move = depth_best_move;
-                best_score = depth_best_score;
-                best_depth = depth;
-                prev_score = best_score;
-                previous_iteration_seconds = iteration_seconds;
-                previous_completed_elapsed = elapsed;
-                self.searcher.shared_tt.store_with_pv(
-                    self.st.hash,
-                    depth,
-                    best_score,
-                    crate::tt::TT_EXACT,
-                    Some(best_move),
-                    true,
-                );
-                let nps = if elapsed > 0.0 {
-                    (total_nodes as f64 / elapsed) as i64
-                } else {
-                    0
-                };
-                if !self.quiet {
-                    let time_ms = (elapsed * 1000.0) as u64;
-                    for (line_index, &(mv, score, _)) in pv_lines.iter().enumerate() {
-                        let pv_line =
-                            crate::search::extract_pv_line(&self.searcher.shared_tt, &self.st, mv);
-                        let pv_str = format_pv_line_uci(&self.st, &pv_line);
-                        println!(
-                            "info depth {} multipv {} score {} nodes {} nps {} time {} pv {}",
-                            depth,
-                            line_index + 1,
-                            crate::search::format_uci_score(score),
-                            total_nodes,
-                            nps,
-                            time_ms,
-                            pv_str
-                        );
-                    }
-                    #[cfg(feature = "decision-trace")]
-                    depth_infos.push(DepthInfo {
+            let (depth_best_move, depth_best_score, depth_best_nodes) = pv_lines[0];
+            let score_change_cp = depth_best_score.saturating_sub(prev_score).abs();
+            if best_depth == 0 || depth_best_move != best_move {
+                stable_iterations = 0;
+            } else {
+                stable_iterations = stable_iterations.saturating_add(1);
+            }
+            let iteration_seconds = (elapsed - previous_completed_elapsed).max(0.0);
+            let timing = IterationTiming {
+                elapsed_seconds: elapsed,
+                iteration_seconds,
+                previous_iteration_seconds,
+                score_change_cp,
+                stable_iterations,
+                best_move_effort: depth_best_nodes as f64 / nd.max(1) as f64,
+                worker_disagreement: 0.0,
+            };
+            let time_decision =
+                iteration_time_decision(soft_time_limit, time_limit, ordered_moves.len(), timing);
+            best_move = depth_best_move;
+            best_score = depth_best_score;
+            best_depth = depth;
+            prev_score = best_score;
+            previous_iteration_seconds = iteration_seconds;
+            previous_completed_elapsed = elapsed;
+            self.searcher.shared_tt.store_with_pv(
+                self.st.hash,
+                depth,
+                best_score,
+                crate::tt::TT_EXACT,
+                Some(best_move),
+                true,
+            );
+            let nps = if elapsed > 0.0 {
+                (total_nodes as f64 / elapsed) as i64
+            } else {
+                0
+            };
+            if !self.quiet {
+                let time_ms = (elapsed * 1000.0) as u64;
+                for (line_index, &(mv, score, _)) in pv_lines.iter().enumerate() {
+                    let pv_line =
+                        crate::search::extract_pv_line(&self.searcher.shared_tt, &self.st, mv);
+                    let pv_str = format_pv_line_uci(&self.st, &pv_line);
+                    println!(
+                        "info depth {} multipv {} score {} nodes {} nps {} time {} pv {}",
                         depth,
-                        score_cp: best_score,
-                        nodes: total_nodes,
-                        elapsed_ms: (elapsed * 1000.0) as u128,
-                        pv: format_pv_line_uci(
-                            &self.st,
-                            &crate::search::extract_pv_line(
-                                &self.searcher.shared_tt,
-                                &self.st,
-                                best_move,
-                            ),
-                        ),
-                    });
+                        line_index + 1,
+                        crate::search::format_uci_score(score),
+                        total_nodes,
+                        nps,
+                        time_ms,
+                        pv_str
+                    );
                 }
+                #[cfg(feature = "decision-trace")]
+                depth_infos.push(DepthInfo {
+                    depth,
+                    score_cp: best_score,
+                    nodes: total_nodes,
+                    elapsed_ms: (elapsed * 1000.0) as u128,
+                    pv: format_pv_line_uci(
+                        &self.st,
+                        &crate::search::extract_pv_line(
+                            &self.searcher.shared_tt,
+                            &self.st,
+                            best_move,
+                        ),
+                    ),
+                });
                 if !self.searcher.pondering.load(Ordering::Relaxed) && time_decision.stop {
                     break;
                 }
-            } else {
-                break;
             }
         }
 
