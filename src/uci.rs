@@ -260,15 +260,16 @@ fn handle_setoption(
                 }
             }
         }
-        "uci_chess960" => {
-            let enable = val == "true";
-            set_chess960_mode(engine, enable);
-            if enable {
-                eprintln!("info string Chess960 mode enabled");
-            } else {
-                eprintln!("info string Chess960 mode disabled");
+        "uci_chess960" => match parse_check_value(val) {
+            Some(enable) => {
+                set_chess960_mode(engine, enable);
+                eprintln!(
+                    "info string Chess960 mode {}",
+                    if enable { "enabled" } else { "disabled" }
+                );
             }
-        }
+            None => eprintln!("info string Ignoring invalid UCI_Chess960 value: {val}"),
+        },
         "tune" => {
             if val.is_empty() {
                 tune::reset();
