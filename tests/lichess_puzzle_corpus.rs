@@ -2,7 +2,7 @@ use std::collections::HashSet;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::{Mutex, Once};
+use std::sync::{Arc, Mutex, Once};
 use std::thread;
 
 use ember_chess::{book, evaluate, Engine, OpeningBook};
@@ -265,10 +265,10 @@ fn solve_case(case: &RegressionCase) -> Result<(), String> {
     let mut engine = Engine::new();
     let is_book_case = case.depth == 0;
     if is_book_case {
-        engine.book = Some(
+        engine.book = Some(Arc::new(
             OpeningBook::load_from_bytes(book::BOOK_DATA, "<embedded>")
                 .map_err(|error| format!("failed to load embedded book: {error}"))?,
-        );
+        ));
         engine.own_book = true;
     }
     engine.num_threads = 1;

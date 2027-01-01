@@ -50,7 +50,7 @@ pub struct Engine {
     pub multi_pv: usize,
     pub quiet: bool,
     pub stopped: Arc<AtomicBool>,
-    pub book: Option<OpeningBook>,
+    pub book: Option<Arc<OpeningBook>>,
     pub own_book: bool,
     pub random_book_move: bool,
     pub book_min_move_weight: u16,
@@ -60,7 +60,7 @@ pub struct Engine {
 }
 
 pub struct EngineBookConfig {
-    pub book: Option<OpeningBook>,
+    pub book: Option<Arc<OpeningBook>>,
     pub random_book_move: bool,
     pub min_move_weight: u16,
     pub min_move_weight_permille: u16,
@@ -68,7 +68,7 @@ pub struct EngineBookConfig {
 
 impl EngineBookConfig {
     pub fn new(
-        book: Option<OpeningBook>,
+        book: Option<Arc<OpeningBook>>,
         min_move_weight: u16,
         min_move_weight_permille: u16,
     ) -> Self {
@@ -536,7 +536,7 @@ impl Engine {
     }
 
     pub fn load_book(&mut self, path: &str) -> Result<(), String> {
-        self.book = Some(OpeningBook::load(path)?);
+        self.book = Some(Arc::new(OpeningBook::load(path)?));
         Ok(())
     }
 

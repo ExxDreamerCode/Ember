@@ -195,7 +195,7 @@ fn handle_setoption(
             } else if val.to_lowercase() == "<embedded>" || val.to_lowercase() == "<default>" {
                 match OpeningBook::load_from_bytes(BOOK_DATA, "<embedded>") {
                     Ok(book) => {
-                        engine.book = Some(book);
+                        engine.book = Some(Arc::new(book));
                         eprintln!("info string Book switched to embedded");
                     }
                     Err(e) => {
@@ -204,11 +204,19 @@ fn handle_setoption(
                 }
             } else {
                 let path = std::path::Path::new(&val);
-                if !try_load_book(engine, path) {
+                let mut loaded = try_load_book(engine, path);
+                if !loaded {
                     if let Ok(exe_path) = std::env::current_exe() {
                         if let Some(exe_dir) = exe_path.parent() {
-                            try_load_book(engine, &exe_dir.join(val));
+                            loaded = try_load_book(engine, &exe_dir.join(val));
                         }
+                    }
+                }
+                if !loaded {
+                    if engine.book.is_some() {
+                        eprintln!("info string Book load failed; previous book remains active");
+                    } else {
+                        eprintln!("info string Book load failed; no book is active");
                     }
                 }
             }
@@ -376,7 +384,7 @@ fn handle_go(
     let num_threads = engine.num_threads;
     let multi_pv = engine.multi_pv;
     let own_book = engine.own_book;
-    let book = if limits.ponder || !engine.own_book {
+    let book = if limits.ponder || !engine.own_book || engine.st.chess960 {
         None
     } else {
         engine.book.clone()
@@ -1125,7 +1133,7 @@ pub fn run_uci_loop() {
     eprintln!("info string Loading embedded book...");
     match OpeningBook::load_from_bytes(BOOK_DATA, "<embedded>") {
         Ok(book) => {
-            engine.book = Some(book);
+            engine.book = Some(Arc::new(book));
             eprintln!("info string Embedded book loaded");
         }
         Err(e) => {
