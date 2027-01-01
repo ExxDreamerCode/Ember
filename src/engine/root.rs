@@ -86,7 +86,7 @@ pub(super) fn root_move_preserves_fifty_move_conversion(
 
     let handle = match std::thread::Builder::new()
         .name("fifty-move-verifier".into())
-        .stack_size(16 * 1024 * 1024)
+        .stack_size(4 * 1024 * 1024)
         .spawn(move || {
             let mut memo: HashMap<(u64, u8), bool> = HashMap::new();
             let mut nodes = 0u32;
